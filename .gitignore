@@ -1,0 +1,58 @@
+# ============================================================
+# LiteGame · 版本库忽略规则
+# 原则：只提交源码与配置，不提交构建产物、依赖、数据库、密钥
+# ============================================================
+
+# ---------- 依赖 ----------
+node_modules/
+**/node_modules/
+
+# ---------- 前端构建产物 ----------
+frontend/dist/
+frontend/.vite/
+frontend/android/app/build/
+frontend/android/build/
+frontend/android/.gradle/
+frontend/android/local.properties
+# Capacitor 从 dist 同步的 web 资源（原始资源在 frontend/public/）
+frontend/android/app/src/main/assets/public/
+
+# ---------- 后端构建产物 ----------
+server/server
+server/server.exe
+server/*.exe
+server_bin
+# server/public 是前端 dist 的历史副本，运行依赖 ../ui
+server/public/
+
+# ---------- NAS 打包产物与工具 ----------
+lite.game/app/ui/
+lite.game/app/server/
+lite.game/fnpack.exe
+*.fpk
+
+# ---------- 数据库 / 密钥 / 运行时数据 ----------
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.db-*
+jwt.secret
+/data/
+*.log
+info.log
+app.pid
+
+# ---------- 系统 / 编辑器垃圾文件 ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.swp
+.vscode/
+.idea/
+LF)
+
+# ---------- 证书 ----------
+*.pem
+*.key

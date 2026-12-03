@@ -1,0 +1,40 @@
+#!/bin/bash
+LOG="${TRIM_TEMP_LOGFILE:-/tmp/lite_game_config.log}"
+exec >> "$LOG" 2>&1
+set -x
+
+echo "=== 轻游戏 配置变更回调开始 ==="
+
+# 获取新的端口设置
+APP_PORT="${custom_port:-8666}"
+echo "新设置端口: ${APP_PORT}"
+
+# 更新持久化配置
+PORT_CONF="${TRIM_PKGVAR}/port.conf"
+echo "APP_PORT=${APP_PORT}" > "$PORT_CONF"
+
+# 持久化授权目录
+ACCESSIBLE_PATHS_FILE="${TRIM_PKGVAR}/accessible_paths.txt"
+if [ -n "${TRIM_DATA_ACCESSIBLE_PATHS}" ]; then
+    printf '%s' "${TRIM_DATA_ACCESSIBLE_PATHS}" | tr ':' '\n' | sed '/^[[:space:]]*$/d' > "${ACCESSIBLE_PATHS_FILE}"
+else
+    : > "${ACCESSIBLE_PATHS_FILE}"
+fi
+
+# 创建凭据更新标记
+touch "${TRIM_PKGVAR}/.apply_credentials"
+
+# 更新 UI 入口端口
+UI_CONFIG="${TRIM_APPDEST}/ui/config"
+if [ -f "$UI_CONFIG" ]; then
+    sed -i "s/\"port\": \"[^\"]*\"/\"port\": \"${APP_PORT}\"/" "$UI_CONFIG"
+fi
+
+# 更新 manifest (系统检测端口冲突用)
+MANIFEST="${TRIM_APPDEST}/manifest"
+if [ -f "$MANIFEST" ]; then
+    sed -i "s/^service_port=.*/service_port=${APP_PORT}/" "$MANIFEST"
+fi
+
+echo "=== 配置变更回调完成 ==="
+exit 0

@@ -1,0 +1,25 @@
+#!/bin/bash
+LOG="${TRIM_TEMP_LOGFILE:-/tmp/lite_game_install.log}"
+exec >> "$LOG" 2>&1
+set -x
+
+echo "=== 轻游戏 安装回调开始 ==="
+
+# 确保数据目录存在
+mkdir -p "${TRIM_PKGVAR}"
+chmod 755 "${TRIM_PKGVAR}"
+
+# 保存端口配置供 main 脚本使用
+PORT_CONF="${TRIM_PKGVAR}/port.conf"
+APP_PORT="${custom_port:-8666}"
+echo "APP_PORT=${APP_PORT}" > "$PORT_CONF"
+echo "已保存端口配置到: $PORT_CONF"
+
+# 创建凭据更新标记 (由 Go 后端在启动时读取并应用)
+touch "${TRIM_PKGVAR}/.apply_credentials"
+echo "已创建凭据更新标记。"
+
+# 处理数据库初始化（如果有的话）
+echo "=== 安装回调完成 ==="
+
+exit 0

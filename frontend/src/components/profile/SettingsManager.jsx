@@ -1,0 +1,151 @@
+import React, { useState, useEffect } from 'react';
+import CustomModal from './CustomModal';
+import { showToast } from '../Toast';
+import { useAuth } from '../../hooks/useAuth';
+
+const SettingsManager = ({ isDark, fetchWithAuth }) => {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+
+  // 模拟器同类型合并展示开关 (默认关闭 false)
+  const [groupEmulators, setGroupEmulators] = useState(() => {
+    return localStorage.getItem('litegame_group_emulators') === 'true';
+  });
+
+  // 模拟器按键连击 (Turbo) 开关 (默认关闭 false)
+  const [turboEnabled, setTurboEnabled] = useState(() => {
+    return localStorage.getItem('litegame_emulator_turbo') === 'true';
+  });
+
+  const [regEnabled, setRegEnabled] = useState(false);
+
+  // 危险操作弹窗状态管理
+  const [dangerModal, setDangerModal] = useState({ isOpen: false, type: null }); // type: 'chat' | 'rank'
+
+  useEffect(() => {
+    if (isAdmin) {
+      fetchWithAuth(`/api/public/settings?_t=${Date.now()}`).then(res => res.ok ? res.json() : {}).then(data => {
+        setRegEnabled(data.allow_registration === 'true');
+      }).catch(() => { });
+    }
+  }, [fetchWithAuth, isAdmin]);
+
+  const toggleGroupEmulators = () => {
+    const nv = !groupEmulators;
+    setGroupEmulators(nv);
+    localStorage.setItem('litegame_group_emulators', String(nv));
+    window.dispatchEvent(new Event('group-emulators-change'));
+    showToast.success(`模拟器同类型合并展示已${nv ? '开启' : '关闭'}`);
+  };
+
+  const toggleTurbo = () => {
+    const nv = !turboEnabled;
+    setTurboEnabled(nv);
+    localStorage.setItem('litegame_emulator_turbo', String(nv));
+    window.dispatchEvent(new Event('emulator-turbo-change'));
+    showToast.success(`模拟器按键连击已${nv ? '开启' : '关闭'}`);
+  };
+
+  const toggleReg = async () => {
+    const nv = !regEnabled;
+    const res = await fetchWithAuth('/api/admin/settings', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: 'allow_registration', value: String(nv) })
+    });
+    if (res.ok) { setRegEnabled(nv); showToast.success(`注册已${nv ? '开启' : '关闭'}`); }
+  };
+
+  const confirmDangerAction = async () => {
+    const type = dangerModal.type;
+    setDangerModal({ isOpen: false, type: null }); // 先关闭弹窗
+
+    if (type === 'chat') {
+      const res = await fetchWithAuth('/api/admin/chat', { method: 'DELETE' });
+      if (res.ok) showToast.success('聊天记录已清空');
+    } else if (type === 'rank') {
+      const res = await fetchWithAuth('/api/admin/leaderboards/reset', { method: 'POST' });
+      if (res.ok) showToast.success('排行榜已重置');
+    }
+  };
+
+  return (
+    <div className="p-5 space-y-6">
+      {/* 首页展示偏好 */}
+      <section className="space-y-3">
+        <h3 className="text-sm font-black text-gray-400 uppercase tracking-widest pl-1 mb-4">游玩与展示偏好</h3>
+        <div className={`p-4 rounded-[24px] flex items-center justify-between border border-black/5 dark:border-white/5 ${isDark ? 'bg-white/5' : 'bg-white'}`}>
+          <div className="pr-4">
+            <div className="font-bold text-sm">模拟器同类型合并展示</div>
+            <div className="text-[11px] text-gray-400 font-medium mt-0.5 leading-relaxed">
+              开启后，相同类型的模拟器游戏（含Flash）将在首页以合集文件夹形式合并展示（如：FC合集），点击可进入二级列表查看
+            </div>
+          </div>
+          <button 
+            onClick={toggleGroupEmulators} 
+            className={`w-12 h-6 rounded-full transition-all relative shrink-0 ${groupEmulators ? 'bg-indigo-600' : 'bg-gray-300 dark:bg-gray-700'}`}
+          >
+            <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all shadow-sm ${groupEmulators ? 'left-7' : 'left-1'}`} />
+          </button>
+        </div>
+
+        <div className={`p-4 rounded-[24px] flex items-center justify-between border border-black/5 dark:border-white/5 ${isDark ? 'bg-white/5' : 'bg-white'}`}>
+          <div className="pr-4">
+            <div className="font-bold text-sm">模拟器按键连击（按住自动连发）</div>
+            <div className="text-[11px] text-gray-400 font-medium mt-0.5 leading-relaxed">
+              开启后，在模拟器中按住动作键（A / B / X / Y / L / R 等）不放将自动触发连击；方向键与开始/选择键不受影响（游戏内“按键设置”也可随时切换）
+            </div>
+          </div>
+          <button 
+            onClick={toggleTurbo} 
+            className={`w-12 h-6 rounded-full transition-all relative shrink-0 ${turboEnabled ? 'bg-indigo-600' : 'bg-gray-300 dark:bg-gray-700'}`}
+          >
+            <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all shadow-sm ${turboEnabled ? 'left-7' : 'left-1'}`} />
+          </button>
+        </div>
+      </section>
+
+      {isAdmin && (
+        <>
+          <section>
+            <h3 className="text-sm font-black text-gray-400 uppercase tracking-widest pl-1 mb-4">全局功能开关</h3>
+            <div className={`p-4 rounded-[24px] flex items-center justify-between border border-black/5 dark:border-white/5 ${isDark ? 'bg-white/5' : 'bg-white'}`}>
+              <div><div className="font-bold text-sm">开放注册</div><div className="text-[10px] text-gray-500 font-medium">允许访客创建新账号</div></div>
+              <button onClick={toggleReg} className={`w-12 h-6 rounded-full transition-all relative shrink-0 ${regEnabled ? 'bg-green-500' : 'bg-gray-300 dark:bg-gray-700'}`}><div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all shadow-sm ${regEnabled ? 'left-7' : 'left-1'}`} /></button>
+            </div>
+          </section>
+
+          <section className="mt-6">
+            <h3 className="text-sm font-black text-red-500/80 uppercase tracking-widest pl-1 mb-4">危险操作区</h3>
+            <div className={`rounded-[24px] overflow-hidden border border-red-500/10 ${isDark ? 'bg-red-500/5' : 'bg-red-50'}`}>
+              <div className="p-4 flex items-center justify-between border-b border-red-500/10">
+                <div><div className="font-bold text-sm text-red-600 dark:text-red-400">清空聊天室</div><div className="text-[10px] text-red-500/70 font-medium">删除所有历史发言记录</div></div>
+                <button onClick={() => setDangerModal({ isOpen: true, type: 'chat' })} className="px-4 py-2 bg-red-500 text-white text-xs font-bold rounded-xl active:scale-95">执行</button>
+              </div>
+              <div className="p-4 flex items-center justify-between">
+                <div><div className="font-bold text-sm text-red-600 dark:text-red-400">重置排行榜</div><div className="text-[10px] text-red-500/70 font-medium">清零所有游玩时长与热度</div></div>
+                <button onClick={() => setDangerModal({ isOpen: true, type: 'rank' })} className="px-4 py-2 bg-red-500 text-white text-xs font-bold rounded-xl active:scale-95">执行</button>
+              </div>
+            </div>
+          </section>
+        </>
+      )}
+
+      <CustomModal
+        isOpen={dangerModal.isOpen}
+        title={dangerModal.type === 'chat' ? '清空聊天室' : '重置排行榜'}
+        onClose={() => setDangerModal({ isOpen: false, type: null })}
+        onConfirm={confirmDangerAction}
+        confirmText="确认执行"
+        confirmColor="bg-red-500"
+      >
+        <p className="text-sm font-bold text-red-500">
+          {dangerModal.type === 'chat'
+            ? '警告：确定要清空聊天室的所有历史记录吗？此操作不可撤销！'
+            : '警告：确定要重置排行榜吗？所有用户的累积游玩时长和热度数据将被清零，此操作不可撤销！'}
+        </p>
+      </CustomModal>
+    </div>
+  );
+};
+
+export default SettingsManager;

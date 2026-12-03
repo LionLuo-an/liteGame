@@ -1,0 +1,20 @@
+# Ignore local databases, secrets, and build artifacts
+data/
+server/data/
+*.sqlite
+*.sqlite*
+*.db
+*.db*
+*.exe
+jwt.secret
+.env
+.env*
+.git/
+.vscode/
+frontend/node_modules/
+frontend/dist/
+frontend/android/
+lite.game/
+*.fpk
+*.tar
+

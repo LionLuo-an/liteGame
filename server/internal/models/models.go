@@ -1,0 +1,182 @@
+package models
+
+import (
+	"database/sql/driver"
+	"encoding/json"
+	"errors"
+	"github.com/golang-jwt/jwt/v5"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+	"time"
+)
+
+type Claims struct {
+	ID       uint   `json:"id"`
+	Username string `json:"username"`
+	Role     string `json:"role"`
+	jwt.RegisteredClaims
+}
+
+// User 用户表
+type User struct {
+	ID                  uint    `gorm:"primaryKey;autoIncrement" json:"id"`
+	Username            string  `gorm:"unique;not null" json:"username"`
+	Password            string  `gorm:"not null" json:"-"`
+	Nickname            string  `gorm:"type:text" json:"nickname"`
+	Avatar              string  `gorm:"type:text" json:"avatar"`
+	Role                string  `gorm:"type:text" json:"role"`
+	TotalPlayTime       float64 `gorm:"default:0" json:"total_play_time"`
+	CategoryPermissions string  `gorm:"type:text;default:'[]'" json:"category_permissions"`
+	AllowedPlayTime     string  `gorm:"type:text;default:''" json:"allowed_play_time"`
+	IsMuted             int     `gorm:"default:0" json:"is_muted"`
+	CreatedAt           int64   `json:"created_at"`
+	UpdatedAt           int64   `json:"updated_at"`
+}
+
+// Game 游戏表
+type Game struct {
+	ID          uint    `gorm:"primaryKey;autoIncrement" json:"id"`
+	Name        string  `gorm:"type:text" json:"name"`
+	CoverPath   string  `gorm:"type:text" json:"cover_path"`
+	MountPath   string  `gorm:"type:text" json:"mount_path"`
+	CategoryID  uint    `json:"category_id"`
+	SortOrder   int     `gorm:"default:0" json:"sort_order"`
+	IsHidden    int     `gorm:"default:0" json:"is_hidden"`
+	IsLandscape int     `gorm:"default:0" json:"is_landscape"`
+	Tag         string  `gorm:"type:text;default:'default'" json:"tag"` // default, hot, new
+	HotTime     float64 `gorm:"default:0" json:"hot_time"`
+	GameType    string  `gorm:"type:text;default:'H5'" json:"game_type"` // H5, GBA, FC, SNES, GB, GBC, MD, N64, NDS, ARCADE, DOS, WS, NGP, GG, SMS, A2600, A7800, LYNX, PSX, SATURN, SEGACD, SEGA32X, MAME, PCE, VB, 3DO, A5200, COLECO, PCFX, JAGUAR, FLASH
+	CreatedAt   int64   `json:"created_at"`
+	UpdatedAt   int64   `json:"updated_at"`
+}
+
+// Category 游戏分类表
+type Category struct {
+	ID        uint   `gorm:"primaryKey;autoIncrement" json:"id"`
+	Name      string `gorm:"type:text" json:"name"`
+	SortOrder int    `gorm:"default:0" json:"sort_order"`
+	CreatedAt int64  `json:"created_at"`
+	UpdatedAt int64  `json:"updated_at"`
+}
+
+// Setting 系统设置
+type Setting struct {
+	Key   string `gorm:"primaryKey" json:"key"`
+	Value string `gorm:"type:text" json:"value"`
+}
+
+// UserPreference 用户偏好设置
+type UserPreference struct {
+	UserID    uint   `gorm:"primaryKey" json:"user_id"`
+	Key       string `gorm:"primaryKey" json:"key"`
+	Value     string `gorm:"type:text" json:"value"`
+	UpdatedAt int64  `json:"updated_at"`
+}
+
+// UserSaveBackup 用户存档手动备份表
+type UserSaveBackup struct {
+	ID        uint   `gorm:"primaryKey;autoIncrement" json:"id"`
+	UserID    uint   `gorm:"index" json:"user_id"`
+	Title     string `gorm:"type:text" json:"title"`
+	Data      string `gorm:"type:text" json:"data"` // 存储 LocalStorage 的 JSON 字符串
+	CreatedAt int64  `json:"created_at"`
+}
+
+// JSONMap 用于处理 JSON 字段的辅助类型
+type JSONMap map[string]interface{}
+
+func (j JSONMap) Value() (driver.Value, error) {
+	return json.Marshal(j)
+}
+
+func (j *JSONMap) Scan(value interface{}) error {
+	bytes, ok := value.([]byte)
+	if !ok {
+		return errors.New("type assertion to []byte failed")
+	}
+	return json.Unmarshal(bytes, &j)
+}
+
+// ChatMessage 聊天记录表
+type ChatMessage struct {
+	ID        uint   `gorm:"primaryKey;autoIncrement" json:"id"`
+	UserID    uint   `json:"user_id"`
+	Username  string `json:"username"`
+	Nickname  string `json:"nickname"`
+	Avatar    string `json:"avatar"` // 👈 新增字段，用于广播时带上头像
+	Content   string `json:"content"`
+	Timestamp int64  `json:"timestamp"`
+}
+
+// SubGameStat 模拟器子 ROM 游玩热度记录表
+type SubGameStat struct {
+	ID        uint    `gorm:"primaryKey;autoIncrement" json:"id"`
+	GameID    uint    `gorm:"index" json:"game_id"`
+	RomName   string  `gorm:"type:text;index" json:"rom_name"`
+	CleanName string  `gorm:"type:text" json:"clean_name"`
+	HotTime   float64 `gorm:"default:0" json:"hot_time"`
+}
+
+// GameChangeState 游戏列表变更游标，用于前端增量同步
+type GameChangeState struct {
+	GameID    uint   `gorm:"primaryKey" json:"game_id"`
+	Action    string `gorm:"type:text;default:'upsert'" json:"action"`
+	ChangedAt int64  `gorm:"index" json:"changed_at"`
+}
+
+func (g *Game) BeforeCreate(tx *gorm.DB) error {
+	now := time.Now().UnixMilli()
+	if g.CreatedAt == 0 {
+		g.CreatedAt = now
+	}
+	g.UpdatedAt = now
+	return nil
+}
+
+func (g *Game) BeforeUpdate(tx *gorm.DB) error {
+	g.UpdatedAt = time.Now().UnixMilli()
+	return nil
+}
+
+func (g *Game) AfterCreate(tx *gorm.DB) error {
+	return g.recordChange(tx, "upsert")
+}
+
+func (g *Game) AfterUpdate(tx *gorm.DB) error {
+	return g.recordChange(tx, "upsert")
+}
+
+func (g *Game) AfterDelete(tx *gorm.DB) error {
+	return g.recordChange(tx, "delete")
+}
+
+func (c *Category) BeforeCreate(tx *gorm.DB) error {
+	now := time.Now().UnixMilli()
+	if c.CreatedAt == 0 {
+		c.CreatedAt = now
+	}
+	c.UpdatedAt = now
+	return nil
+}
+
+func (c *Category) BeforeUpdate(tx *gorm.DB) error {
+	c.UpdatedAt = time.Now().UnixMilli()
+	return nil
+}
+
+func (g *Game) recordChange(tx *gorm.DB, action string) error {
+	if g.ID == 0 {
+		return nil
+	}
+
+	change := GameChangeState{
+		GameID:    g.ID,
+		Action:    action,
+		ChangedAt: time.Now().UnixMilli(),
+	}
+
+	return tx.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "game_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"action", "changed_at"}),
+	}).Create(&change).Error
+}

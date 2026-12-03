@@ -1,0 +1,18 @@
+services:
+  litegame:
+    image: luodichanagn/litegame:latest
+    container_name: litegame
+    restart: unless-stopped
+    ports:
+      # 【端口修改】宿主机端口:容器内部端口
+      - "${HOST_PORT:-8666}:${PORT:-8666}"
+    environment:
+      - PORT=8666
+      # 【管理员修改】首次启动自动注册的管理员账号与密码
+      - ADMIN_USERNAME=admin
+      - ADMIN_PASSWORD=admin123
+      - DATA_DIR=/app/data
+      - DB_PATH=/app/data/litegame.sqlite
+    volumes:
+      # 【系统数据持久化】存储数据库、玩家云存档、JWT密钥与配置
+      - ./data:/app/data

@@ -1,0 +1,266 @@
+@import "tailwindcss/base";
+@import "tailwindcss/components";
+@import "tailwindcss/utilities";
+
+/* 定义全局底色与主题系统 */
+html, html[data-theme="light"] {
+  --app-bg: #F5F6F8;
+  --app-card-bg: #FFFFFF;
+  --theme-accent: #2563EB;
+  --theme-accent-gradient: linear-gradient(135deg, #2563EB 0%, #3B82F6 100%);
+  --theme-accent-glow: 0 4px 14px 0 rgba(37, 99, 235, 0.35);
+  --theme-border: rgba(0, 0, 0, 0.06);
+  --theme-header-bg: rgba(255, 255, 255, 0.88);
+  --theme-nav-bg: rgba(255, 255, 255, 0.88);
+  --theme-badge-bg: rgba(37, 99, 235, 0.1);
+  --theme-badge-text: #2563EB;
+  --theme-ring: rgba(37, 99, 235, 0.25);
+  --theme-glow-orb-1: rgba(37, 99, 235, 0.12);
+  --theme-glow-orb-2: rgba(147, 197, 253, 0.16);
+}
+
+html.dark, html[data-theme="dark"] {
+  --app-bg: #000000;
+  --app-card-bg: #1C1C1E;
+  --theme-accent: #3B82F6;
+  --theme-accent-gradient: linear-gradient(135deg, #2563EB 0%, #3B82F6 100%);
+  --theme-accent-glow: 0 4px 14px 0 rgba(59, 130, 246, 0.35);
+  --theme-border: rgba(255, 255, 255, 0.08);
+  --theme-header-bg: rgba(0, 0, 0, 0.85);
+  --theme-nav-bg: rgba(0, 0, 0, 0.85);
+  --theme-badge-bg: rgba(59, 130, 246, 0.15);
+  --theme-badge-text: #60A5FA;
+  --theme-ring: rgba(59, 130, 246, 0.3);
+  --theme-glow-orb-1: rgba(37, 99, 235, 0.18);
+  --theme-glow-orb-2: rgba(99, 102, 241, 0.14);
+}
+
+/* 3. 赛博霓虹 (Cyber Neon) - 游戏厅电玩风格 */
+html[data-theme="cyberpunk"] {
+  --app-bg: #0A0718;
+  --app-card-bg: #140F2A;
+  --theme-accent: #FF007F;
+  --theme-accent-gradient: linear-gradient(135deg, #FF007F 0%, #7928CA 55%, #00F0FF 100%);
+  --theme-accent-glow: 0 0 16px rgba(255, 0, 127, 0.5), 0 0 8px rgba(0, 240, 255, 0.3);
+  --theme-border: rgba(255, 0, 127, 0.22);
+  --theme-header-bg: rgba(10, 7, 24, 0.88);
+  --theme-nav-bg: rgba(10, 7, 24, 0.88);
+  --theme-badge-bg: rgba(255, 0, 127, 0.18);
+  --theme-badge-text: #FF2E93;
+  --theme-ring: rgba(255, 0, 127, 0.35);
+  --theme-glow-orb-1: rgba(255, 0, 127, 0.22);
+  --theme-glow-orb-2: rgba(0, 240, 255, 0.16);
+}
+
+/* 4. 复古街机 (Retro Arcade) - 80/90s经典投币柜机 */
+html[data-theme="arcade"] {
+  --app-bg: #11141A;
+  --app-card-bg: #1A1F28;
+  --theme-accent: #FFB800;
+  --theme-accent-gradient: linear-gradient(135deg, #FFB800 0%, #FF8A00 100%);
+  --theme-accent-glow: 0 0 16px rgba(255, 184, 0, 0.45);
+  --theme-border: rgba(255, 184, 0, 0.22);
+  --theme-header-bg: rgba(17, 20, 26, 0.88);
+  --theme-nav-bg: rgba(17, 20, 26, 0.88);
+  --theme-badge-bg: rgba(255, 184, 0, 0.16);
+  --theme-badge-text: #FFC01E;
+  --theme-ring: rgba(255, 184, 0, 0.35);
+  --theme-glow-orb-1: rgba(255, 184, 0, 0.20);
+  --theme-glow-orb-2: rgba(255, 107, 0, 0.14);
+}
+
+/* 5. 暮色极光 (Cosmic Aurora) - 梦幻银河极光 */
+html[data-theme="aurora"] {
+  --app-bg: #070C15;
+  --app-card-bg: #0E1726;
+  --theme-accent: #10B981;
+  --theme-accent-gradient: linear-gradient(135deg, #10B981 0%, #6366F1 100%);
+  --theme-accent-glow: 0 0 16px rgba(16, 185, 129, 0.45), 0 0 10px rgba(99, 102, 241, 0.3);
+  --theme-border: rgba(16, 185, 129, 0.22);
+  --theme-header-bg: rgba(7, 12, 21, 0.88);
+  --theme-nav-bg: rgba(7, 12, 21, 0.88);
+  --theme-badge-bg: rgba(16, 185, 129, 0.16);
+  --theme-badge-text: #34D399;
+  --theme-ring: rgba(16, 185, 129, 0.35);
+  --theme-glow-orb-1: rgba(16, 185, 129, 0.20);
+  --theme-glow-orb-2: rgba(139, 92, 246, 0.18);
+}
+
+body {
+  background-color: var(--app-bg);
+  overscroll-behavior: none; 
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background-color 0.3s ease;
+}
+
+/* 顶部梦幻高斯模糊气泡浮动动画 */
+@keyframes ambient-float-1 {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-16px, 18px, 0) scale(1.06);
+  }
+}
+
+@keyframes ambient-float-2 {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(12px, -14px, 0) scale(0.95);
+  }
+}
+
+.ambient-orb-1 {
+  animation: ambient-float-1 10s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ambient-orb-2 {
+  animation: ambient-float-2 14s ease-in-out infinite;
+  will-change: transform;
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .overflow-x-auto::-webkit-scrollbar,
+  .overflow-x-scroll::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  .overflow-x-auto,
+  .overflow-x-scroll {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  /* iOS 全面屏安全区工具类 */
+  .pt-safe-top {
+    padding-top: max(env(safe-area-inset-top), 0.75rem) !important;
+  }
+  .pb-safe-bottom, .pb-safe {
+    padding-bottom: max(env(safe-area-inset-bottom), 0.75rem) !important;
+  }
+}
+
+input, textarea {
+  user-select: auto;
+  -webkit-user-select: auto;
+}
+
+img {
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+
+/* 游戏卡片的高级质感 */
+.game-card-shadow {
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+}
+
+.dark .game-card-shadow {
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2), 0 2px 4px -1px rgba(0, 0, 0, 0.1);
+}
+
+/* 玻璃拟态导航栏 */
+.glass-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom-width: 1px;
+  background-color: var(--theme-header-bg) !important;
+  border-color: var(--theme-border) !important;
+}
+
+/* 主题联动按钮与细节微调类 */
+.theme-btn-active {
+  background: var(--theme-accent-gradient) !important;
+  color: #FFFFFF !important;
+  box-shadow: var(--theme-accent-glow) !important;
+  border-color: transparent !important;
+}
+
+.theme-accent-text {
+  color: var(--theme-accent) !important;
+}
+
+.theme-badge {
+  background-color: var(--theme-badge-bg) !important;
+  color: var(--theme-badge-text) !important;
+}
+
+/* 各主题游戏卡片发光边框与阴影微调 */
+[data-theme="cyberpunk"] .game-card-shadow {
+  box-shadow: 0 4px 18px -2px rgba(255, 0, 127, 0.22), 0 0 8px 0 rgba(0, 240, 255, 0.15) !important;
+  border-color: rgba(255, 0, 127, 0.25) !important;
+}
+
+[data-theme="arcade"] .game-card-shadow {
+  box-shadow: 0 4px 18px -2px rgba(255, 184, 0, 0.22) !important;
+  border-color: rgba(255, 184, 0, 0.22) !important;
+}
+
+[data-theme="aurora"] .game-card-shadow {
+  box-shadow: 0 4px 18px -2px rgba(16, 185, 129, 0.22), 0 0 10px 0 rgba(99, 102, 241, 0.15) !important;
+  border-color: rgba(16, 185, 129, 0.22) !important;
+}
+
+/* 深色卡片背景自动适配当前主题的卡片底色 */
+[data-theme="cyberpunk"] .dark\:bg-\[\#1C1C1E\] {
+  background-color: #140F2A !important;
+}
+
+[data-theme="arcade"] .dark\:bg-\[\#1C1C1E\] {
+  background-color: #1A1F28 !important;
+}
+
+[data-theme="aurora"] .dark\:bg-\[\#1C1C1E\] {
+  background-color: #0E1726 !important;
+}
+
+[data-theme="cyberpunk"] .dark\:bg-black {
+  background-color: #0A0718 !important;
+}
+
+[data-theme="arcade"] .dark\:bg-black {
+  background-color: #11141A !important;
+}
+
+[data-theme="aurora"] .dark\:bg-black {
+  background-color: #070C15 !important;
+}
+
+/* 按钮点击态 */
+.active-scale {
+  transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.active-scale:active {
+  transform: scale(0.95);
+}
+
+/* 自定义滚动条样式 (如果需要显示) */
+::-webkit-scrollbar {
+  width: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(155, 155, 155, 0.5);
+  border-radius: 10px;
+}

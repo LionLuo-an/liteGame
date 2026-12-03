@@ -1,0 +1,21 @@
+{
+  "appId": "com.litegame.app",
+  "appName": "轻游戏",
+  "webDir": "dist",
+  "backgroundColor": "#00000000",
+  "server": {
+    "cleartext": true,
+    "androidScheme": "http",
+    "allowNavigation": [
+      "*"
+    ]
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": false
+    },
+    "StatusBar": {
+      "overlaysWebView": true
+    }
+  }
+}

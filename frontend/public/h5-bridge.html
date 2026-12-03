@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>LiteGame H5 Bridge</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+        iframe { border: none; width: 100%; height: 100%; display: block; }
+    </style>
+</head>
+<body>
+<script>
+    // ========================================================================
+    // H5 游戏跨域存档桥接页
+    // 在 Capacitor 安卓端，主应用运行在 http://localhost，
+    // 而本页面及其内嵌的 H5 游戏 iframe 都运行在远程服务器 origin 上。
+    // 本页面作为中间人：
+    //   1. 从父应用（http://localhost）接收云存档数据，写入本 origin 的 localStorage
+    //   2. 加载实际的 H5 游戏（同 origin，共享 localStorage）
+    //   3. 监控 localStorage 变化，将新存档回传给父应用
+    // ========================================================================
+
+    const params = new URLSearchParams(window.location.search);
+    const gameId = params.get('game') || params.get('id');
+    const token = params.get('token');
+
+    if (!gameId) {
+        document.body.innerHTML = '<div style="color:#fff;text-align:center;padding:40px;font-size:16px;">游戏 ID 缺失</div>';
+        throw new Error('Missing game ID');
+    }
+
+    // 构建实际游戏 URL（同 origin）
+    let actualGameSrc = `/play/${gameId}/index.html`;
+    if (token) actualGameSrc += `?token=${encodeURIComponent(token)}`;
+
+    // 拍快照当前 localStorage
+    const systemKeys = new Set([
+        'litegame_app_theme', 'litegame_saved_username', 'litegame_user', 'litegame_token',
+        'litegame_cache_games_list', 'litegame_cache_categories_list',
+        'litegame_cache_games_stats', 'litegame_cache_categories_stats',
+        'litegame_recent_games_list', 'litegame_h5_key_map',
+        'litegame_server_config', 'server_config',
+        'user', 'token', 'app_theme', 'saved_username'
+    ]);
+
+    function takeSnapshot() {
+        const snap = {};
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (key && !systemKeys.has(key) && !key.startsWith('litegallery_') && !key.startsWith('litegame_save_')) {
+                snap[key] = localStorage.getItem(key);
+            }
+        }
+        return snap;
+    }
+
+    let lastSnapshot = takeSnapshot();
+    let gameLoaded = false;
+    let gameIframe = null;
+
+    // 监听来自父应用的存档注入消息
+    window.addEventListener('message', (e) => {
+        if (!e.data) return;
+
+        if (e.data.type === 'H5_SAVE_INJECT') {
+            const { saves } = e.data;
+            if (saves && typeof saves === 'object') {
+                let count = 0;
+                for (const [key, value] of Object.entries(saves)) {
+                    try {
+                        localStorage.setItem(key, value);
+                        count++;
+                    } catch (err) {}
+                }
+                console.log(`📥 [H5桥接] 已注入 ${count} 个云存档键到本地 localStorage`);
+            }
+            // 注入完成后加载游戏
+            if (!gameLoaded) {
+                gameLoaded = true;
+                lastSnapshot = takeSnapshot(); // 注入后重新拍快照
+                loadGame();
+            }
+        }
+
+        // 转发来自子 iframe（游戏）的消息给父应用
+        if (gameIframe && e.source === gameIframe.contentWindow) {
+            try { window.parent.postMessage(e.data, '*'); } catch (err) {}
+        }
+    });
+
+    // 通知父应用桥接页已就绪
+    try {
+        window.parent.postMessage({ type: 'H5_BRIDGE_READY', gameId }, '*');
+    } catch (err) {}
+
+    // 超时保底：如果 2 秒内父应用没有响应，直接加载游戏
+    setTimeout(() => {
+        if (!gameLoaded) {
+            gameLoaded = true;
+            console.log('⏱️ [H5桥接] 父应用未响应，直接加载游戏');
+            loadGame();
+        }
+    }, 2000);
+
+    function loadGame() {
+        gameIframe = document.createElement('iframe');
+        gameIframe.src = actualGameSrc;
+        gameIframe.setAttribute('allowfullscreen', 'true');
+        gameIframe.setAttribute('allow', 'autoplay; fullscreen');
+        gameIframe.setAttribute('scrolling', 'auto');
+        document.body.appendChild(gameIframe);
+
+        // 通知父应用游戏已开始加载
+        try {
+            window.parent.postMessage({ type: 'GAME_STARTED' }, '*');
+        } catch (err) {}
+
+        // 启动 localStorage 变更监控（每 10 秒检测一次）
+        startMonitoring();
+    }
+
+    function startMonitoring() {
+        setInterval(() => {
+            const current = takeSnapshot();
+            const changes = {};
+            let hasChanges = false;
+
+            // 检测新增和修改的键
+            for (const key of Object.keys(current)) {
+                if (current[key] !== lastSnapshot[key]) {
+                    changes[key] = current[key];
+                    hasChanges = true;
+                }
+            }
+            // 检测删除的键（设置为 null 标记删除）
+            for (const key of Object.keys(lastSnapshot)) {
+                if (!(key in current)) {
+                    changes[key] = null;
+                    hasChanges = true;
+                }
+            }
+
+            if (hasChanges) {
+                lastSnapshot = { ...current };
+                try {
+                    window.parent.postMessage({
+                        type: 'H5_SAVE_UPDATED',
+                        gameId,
+                        changes
+                    }, '*');
+                    console.log(`📤 [H5桥接] 检测到 ${Object.keys(changes).length} 个存档变更，已上报父应用`);
+                } catch (err) {}
+            }
+        }, 10000);
+    }
+</script>
+</body>
+</html>

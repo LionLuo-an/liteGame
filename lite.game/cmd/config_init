@@ -1,0 +1,11 @@
+#!/bin/bash
+
+ACCESSIBLE_PATHS_FILE="${TRIM_PKGVAR}/accessible_paths.txt"
+
+if [ -n "${TRIM_DATA_ACCESSIBLE_PATHS}" ]; then
+    printf '%s' "${TRIM_DATA_ACCESSIBLE_PATHS}" | tr ':' '\n' | sed '/^[[:space:]]*$/d' > "${ACCESSIBLE_PATHS_FILE}"
+else
+    : > "${ACCESSIBLE_PATHS_FILE}"
+fi
+
+exit 0
