@@ -80,11 +80,11 @@ const Layout = ({ children }) => {
       to={to}
       className={`flex flex-col items-center gap-1 w-16 transition-all duration-300 ${
         active 
-          ? (isDark ? 'text-amber-300' : 'text-[var(--theme-accent)]') 
+          ? 'text-[var(--theme-accent)]'
           : (isDark ? 'text-gray-400' : 'text-slate-600')
       } active:opacity-60`}
     >
-      <div className={`p-1 rounded-xl transition-colors ${active && (isDark ? 'bg-amber-300/10' : 'bg-violet-500/10')}`}>
+      <div className={`p-1 rounded-xl transition-colors ${active ? 'bg-[var(--theme-badge-bg)]' : ''}`}>
         {React.cloneElement(icon, {
           strokeWidth: active ? 2.5 : 2,
           size: 24,

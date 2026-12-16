@@ -175,7 +175,7 @@ export default function NetplayLobby({ isDark, fetchWithAuth, user }) {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto px-5 py-5 space-y-4 no-scrollbar">
+    <div className="flex-1 overflow-y-auto px-5 pt-2 pb-5 space-y-4 no-scrollbar">
       {/* 顶部操作栏 */}
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">

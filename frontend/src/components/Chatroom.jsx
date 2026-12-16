@@ -36,7 +36,7 @@ const RankingView = ({ isDark, fetchWithAuth }) => {
   const currentData = (subTab === 'time' ? timeRanks : hotRanks) || [];
 
   return (
-    <div className="flex-1 overflow-y-auto px-5 py-6 space-y-4 no-scrollbar animate-in fade-in duration-500">
+    <div className="flex-1 overflow-y-auto px-5 pt-2 pb-5 space-y-4 no-scrollbar animate-in fade-in duration-500">
       
       {/* 榜单切换 Tab */}
       <div className={`flex p-1 rounded-2xl mb-6 ${isDark ? 'bg-white/5' : 'bg-gray-200/50'}`}>
@@ -338,7 +338,7 @@ export default function Chatroom() {
         <NetplayLobby isDark={isDark} fetchWithAuth={fetchWithAuth} user={user} />
       ) : viewMode === 'chat' ? (
         <>
-          <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 py-6 space-y-6 no-scrollbar animate-in fade-in duration-500">
+          <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 pt-2 pb-6 space-y-6 no-scrollbar animate-in fade-in duration-500">
             {messages.length === 0 && (
               <div className="flex flex-col items-center justify-center py-20 text-center space-y-4 opacity-30">
                 <Sparkles size={48} className="text-[var(--theme-accent)]" />

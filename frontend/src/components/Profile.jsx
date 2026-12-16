@@ -368,7 +368,7 @@ export default function Profile() {
   const MenuItem = ({ icon, label, sublabel, onClick, danger }) => (
     <button onClick={onClick} className="w-full flex items-center justify-between p-4 active:bg-gray-100 dark:active:bg-white/5 transition-all group">
       <div className="flex items-center gap-3">
-        <div className={`p-2 rounded-xl ${danger ? 'bg-red-500/10 text-red-500' : (isDark ? 'bg-white/5 text-gray-400' : 'bg-gray-100 text-gray-500')}`}>{React.cloneElement(icon, { size: 20, strokeWidth: 2 })}</div>
+        <div className={`p-2 rounded-xl ${danger ? 'bg-red-500/10 text-red-500' : 'profile-icon-tile'}`}>{React.cloneElement(icon, { size: 20, strokeWidth: 2 })}</div>
         <div className="text-left"><div className={`text-[15px] font-bold ${danger ? 'text-red-500' : (isDark ? 'text-white' : 'text-[#1A1A1A]')}`}>{label}</div>{sublabel && <div className="text-[11px] text-gray-400 font-medium">{sublabel}</div>}</div>
       </div>
       <ChevronRight size={18} className="text-gray-300" />
@@ -387,7 +387,7 @@ export default function Profile() {
       {viewMode === 'main' && (
         <div className="profile-main">
           <div className="px-5 pt-safe-top mt-4 mb-6">
-            <div className={`p-6 rounded-[32px] flex items-center gap-5 border shadow-sm ${isDark ? 'bg-[#1C1C1E] border-white/5' : 'bg-white border-black/5'}`}>
+            <div className="profile-glass-card p-6 rounded-[32px] flex items-center gap-5">
 
               <div className="relative cursor-pointer shrink-0" onClick={() => fileInputRef.current?.click()}>
                 {avatarBase64 ? (
@@ -416,7 +416,7 @@ export default function Profile() {
           </div>
 
           <div className="px-5 space-y-6">
-            <section className={`rounded-[24px] overflow-hidden border border-black/5 dark:border-white/5 shadow-sm ${isDark ? 'bg-[#1C1C1E]' : 'bg-white'}`}>
+            <section className="profile-glass-card rounded-[24px] overflow-hidden">
               <MenuItem icon={<User />} label="资料设置" sublabel="修改昵称或密码" onClick={() => setShowEditProfile(true)} />
               <MenuItem icon={<Save />} label="存档管理" sublabel="备份与还原云端进度" onClick={() => openSubPage('saves')} />
               <MenuItem icon={<Settings />} label="系统设置" sublabel="同类模拟器合并与偏好" onClick={() => openSubPage('settings')} />
@@ -430,7 +430,7 @@ export default function Profile() {
               )}
             </section>
             {user?.role === 'admin' && (
-              <section className={`rounded-[24px] overflow-hidden border border-black/5 dark:border-white/5 shadow-sm ${isDark ? 'bg-[#1C1C1E]' : 'bg-white'}`}>
+              <section className="profile-glass-card rounded-[24px] overflow-hidden">
                 <div className="p-3.5 border-b border-black/5 dark:border-white/5 flex items-center gap-2 opacity-70"><Shield size={16} className="ml-1" /><span className="text-xs font-black uppercase tracking-widest">管理面板</span></div>
                 <MenuItem icon={<LayoutTemplate />} label="分类配置" sublabel="管理游戏标签库" onClick={() => openSubPage('categories')} />
                 <MenuItem icon={<Gamepad2 />} label="游戏管理" sublabel="添加或下架在线配置" onClick={() => openSubPage('games')} />
@@ -438,7 +438,7 @@ export default function Profile() {
                 <MenuItem icon={<Users />} label="用户管理" sublabel="配置全站账号及权限" onClick={() => openSubPage('users')} />
               </section>
             )}
-            <section className={`rounded-[24px] overflow-hidden border border-black/5 dark:border-white/5 shadow-sm ${isDark ? 'bg-[#1C1C1E]' : 'bg-white'}`}>
+            <section className="profile-glass-card rounded-[24px] overflow-hidden">
               <MenuItem icon={<Trash2 />} label="清理缓存" sublabel={cacheSizeText} onClick={() => setShowClearCacheModal(true)} />
               <MenuItem icon={<Info />} label="关于应用" sublabel={appVersion} onClick={() => openSubPage('about')} />
               <MenuItem icon={<LogOut />} label="退出登录" onClick={handleLogoutAction} danger />

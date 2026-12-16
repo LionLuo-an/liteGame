@@ -14,10 +14,10 @@
 }
 .dark .lg-choice, .dark .lg-options {
   --ink:#f3f4fc;
-  --tone:#ffdc7a;
-  --tint:#423b32;
+  --tone:#a78bfa;
+  --tint:#302658;
   --edge:#ffffff24;
-  --surface:#262939;
+  --surface:#262336;
 }
 .lg-choice, .lg-options [role=option] {
   display:flex; align-items:center; justify-content:space-between; gap:10px;
