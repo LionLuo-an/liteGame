@@ -100,14 +100,16 @@ function prepare(stage, mode) {
 
 function build(mode, { unsigned = false, outputDir = root } = {}) {
     const stage = fs.mkdtempSync(path.join(root, '.fpk-stage-'));
+    const tempDir = fs.mkdtempSync(path.join(root, '.fpk-tmp-'));
     try {
         prepare(stage, mode);
         const manifest = fs.readFileSync(path.join(stage, 'manifest'), 'utf8');
         const version = manifest.match(/^version=([a-zA-Z0-9._+-]+)$/m)?.[1];
         const platform = manifest.match(/^platform=(x86|arm)$/m)?.[1];
         if (!version || !platform) throw new Error('manifest 的版本或平台无效');
+        // 不依赖系统 %TEMP%：部分 Windows 账户/受控环境无法在 AppData\Local\Temp 创建目录。
         execFileSync(path.join(nas, 'fnpack.exe'), unsigned ? ['build', '--nosign'] : ['build'],
-            { cwd: stage, stdio: 'inherit' });
+            { cwd: stage, stdio: 'inherit', env: { ...process.env, TEMP: tempDir, TMP: tempDir, TMPDIR: tempDir } });
         const pkg = path.join(stage, 'lite.game.fpk');
         const base = 'lite.game_' + version + '-' + platform + (mode === 'lite' ? '-lite' : '') + (unsigned ? '-unsigned' : '');
         let output = path.join(outputDir, base + '.fpk');
@@ -118,6 +120,9 @@ function build(mode, { unsigned = false, outputDir = root } = {}) {
     } finally {
         if (path.dirname(stage) === root && path.basename(stage).startsWith('.fpk-stage-')) {
             fs.rmSync(stage, { recursive: true, force: true, maxRetries: 3 });
+        }
+        if (path.dirname(tempDir) === root && path.basename(tempDir).startsWith('.fpk-tmp-')) {
+            fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 3 });
         }
     }
 }

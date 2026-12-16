@@ -31,7 +31,7 @@ const Layout = ({ children }) => {
     const titles = {
       '/': '轻游戏',
       '/chat': '社区',
-      '/assistant': 'AI 助手',
+      '/assistant': '轻游戏智能体',
       '/me': '我的'
     };
     if (titles[location.pathname]) {

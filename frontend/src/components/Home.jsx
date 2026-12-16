@@ -1049,12 +1049,18 @@ export default function Home() {
   };
 
   const filteredGames = useMemo(() => {
-    return games.filter(game => {
-      if (isDeprecatedType(game.game_type)) return false;
-      const matchCategory = selectedCategory === 'all' || game.category_id.toString() === selectedCategory;
-      const matchSearch = game.name.toLowerCase().includes((searchQuery || '').toLowerCase());
-      return matchCategory && matchSearch;
-    });
+    return games
+      .filter(game => {
+        if (isDeprecatedType(game.game_type)) return false;
+        const matchCategory = selectedCategory === 'all' || game.category_id.toString() === selectedCategory;
+        const matchSearch = game.name.toLowerCase().includes((searchQuery || '').toLowerCase());
+        return matchCategory && matchSearch;
+      })
+      .sort((a, b) => {
+        const createdDiff = Number(b.created_at || 0) - Number(a.created_at || 0);
+        if (createdDiff !== 0) return createdDiff;
+        return Number(b.id || 0) - Number(a.id || 0);
+      });
   }, [games, selectedCategory, searchQuery]);
 
   // 模拟器同类型合并展示为文件夹 (仅针对模拟器游戏，包括FLASH；H5游戏保持独立展示)
@@ -2048,11 +2054,15 @@ export default function Home() {
           <div className="home-actions flex items-center gap-2">
             <button
               type="button"
-              className="theme-badge"
+              role="switch"
+              aria-checked={theme === 'dark'}
+              className="home-theme-switch"
               onClick={() => handleSelectTheme(theme === 'dark' ? 'light' : 'dark')}
               aria-label={theme === 'dark' ? '切换到明亮模式' : '切换到暗夜模式'}
             >
-              {theme === 'dark' ? <><Sun size={15} />明亮</> : <><Moon size={15} />暗夜</>}
+              <span className="home-theme-switch-thumb" aria-hidden="true">
+                {theme === 'dark' ? <Sun size={13} strokeWidth={2.5} /> : <Moon size={13} strokeWidth={2.5} />}
+              </span>
             </button>
             <button
               onClick={() => setIsRecentModalOpen(true)}

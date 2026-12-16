@@ -159,6 +159,64 @@ img {
   color: var(--theme-badge-text) !important;
 }
 
+/* 首页明暗模式滑动开关（仅显示图标） */
+.home-theme-switch {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 52px;
+  height: 28px;
+  padding: 0;
+  margin: 0;
+  box-sizing: border-box;
+  -webkit-appearance: none;
+  appearance: none;
+  border-radius: 999px;
+  background: rgba(113, 64, 223, 0.14);
+  border: 1px solid rgba(113, 64, 223, 0.18);
+  box-shadow: inset 0 1px 3px rgba(56, 32, 110, 0.08);
+  line-height: 0;
+  cursor: pointer;
+  transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.home-theme-switch:focus-visible {
+  outline: 2px solid var(--theme-accent);
+  outline-offset: 2px;
+}
+.home-theme-switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--theme-accent);
+  box-shadow: 0 2px 6px rgba(65, 38, 135, 0.22);
+  transform: translateX(0);
+  transition: transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1), background 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
+  pointer-events: none;
+}
+.dark .home-theme-switch {
+  background: rgba(148, 102, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+.dark .home-theme-switch-thumb {
+  transform: translateX(24px);
+  background: var(--theme-accent-gradient);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(148, 102, 255, 0.45);
+}
+
+/* AI 对话侧栏：portal 渲染到 body 时仍使用主题文字颜色 */
+.assistant-sidebar {
+  color: var(--page-ink) !important;
+}
+
 /* 按钮点击态 */
 .active-scale {
   transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1);
@@ -338,15 +396,15 @@ html[data-theme="dark"] .chat-bubble-out::before {
 }
 .library-home > .glass-header { position:relative; top:auto; }
 .brand-logo { border-radius:10px; box-shadow:0 4px 12px #673bcb26; }
-.home-actions button {
+.home-actions button:not(.home-theme-switch) {
   display:inline-flex; align-items:center; gap:5px; border-radius:999px;
   padding:8px 12px; font-size:12px; font-weight:700; white-space:nowrap;
 }
 .home-actions button:active { transform:scale(.96); }
 html:not(.dark) .library-home > header input { background:rgba(255,255,255,.77); }
 @media(max-width:360px) {
-  .home-actions button { padding:8px 10px; }
-  .home-actions button span { display:none; }
+  .home-actions button:not(.home-theme-switch) { padding:8px 10px; }
+  .home-actions button:not(.home-theme-switch) span { display:none; }
   .library-home h1 { font-size:21px; }
 }
 .library-tabs { position:relative; top:auto; }

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { X, ArrowLeft, Loader2, Plus, ChevronRight, LayoutTemplate } from 'lucide-react';
 import { showToast } from '../Toast';
 
-const PathPicker = ({ library = false, isOpen, onClose, onConfirm, fetchWithAuth, isDark }) => {
+const PathPicker = ({ library = false, assistant = false, isOpen, onClose, onConfirm, fetchWithAuth, isDark }) => {
   const [currentPath, setCurrentPath] = useState('');
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -12,7 +12,7 @@ const PathPicker = ({ library = false, isOpen, onClose, onConfirm, fetchWithAuth
   const browse = useCallback(async (targetPath = '') => {
     setLoading(true);
     try {
-      const query = '?' + new URLSearchParams({ path: targetPath, ...(library ? { library: '1' } : {}) });
+      const query = '?' + new URLSearchParams({ path: targetPath, ...(library ? { library: '1' } : {}), ...(assistant ? { assistant: '1' } : {}) });
       const res = await fetchWithAuth(`/api/admin/accessible-paths/browse${query}`);
       if (res.ok) {
         const data = await res.json();
@@ -29,7 +29,7 @@ const PathPicker = ({ library = false, isOpen, onClose, onConfirm, fetchWithAuth
     } finally {
       setLoading(false);
     }
-  }, [fetchWithAuth, library]);
+  }, [fetchWithAuth, library, assistant]);
 
   useEffect(() => {
     if (isOpen) browse('');
@@ -67,7 +67,7 @@ const PathPicker = ({ library = false, isOpen, onClose, onConfirm, fetchWithAuth
         {/* Header */}
         <div className="p-6 border-b border-black/5 dark:border-white/5 flex-shrink-0">
           <div className="flex justify-between items-center mb-2">
-            <h3 className="text-xl font-black">选择授权目录</h3>
+            <h3 className="text-xl font-black">{assistant ? '选择游戏目录或授权目录' : '选择授权目录'}</h3>
             <button onClick={onClose} className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/5 transition-all">
               <X size={24} />
             </button>

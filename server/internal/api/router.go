@@ -1,4 +1,4 @@
-﻿package api
+package api
 
 import (
 	"path/filepath"
@@ -152,6 +152,7 @@ func SetupRouter(r *gin.Engine) {
 			// Accessible Paths (Directory Picker)
 			admin.POST("/library/:action", handlers.RequireCurrentAdmin, handlers.LibraryBatch)
 			ai := admin.Group("/ai", handlers.RequireCurrentAdmin)
+			ai.GET("/agent", handlers.AIAgent)
 			ai.GET("/settings", handlers.AISettings)
 			ai.PUT("/settings", handlers.AISettings)
 			ai.DELETE("/settings", handlers.AISettings)

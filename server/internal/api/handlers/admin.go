@@ -336,12 +336,25 @@ func BrowseAccessiblePath(c *gin.Context) {
 	}
 
 	queryPath := strings.TrimSpace(c.Query("path"))
-	explicit := c.Query("library") == "1"
-	roots := collectRootPaths(!explicit)
-	if explicit && queryPath != "" {
-		if _, err := libraryPath(queryPath, roots); err != nil {
-			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
-			return
+	assistant := c.Query("assistant") == "1"
+	explicit := c.Query("library") == "1" || assistant
+	var roots []string
+	if assistant {
+		roots = assistantRoots()
+	} else {
+		roots = collectRootPaths(!explicit)
+	}
+	if queryPath != "" {
+		if assistant {
+			if _, err := assistantPath(queryPath); err != nil {
+				c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+				return
+			}
+		} else if explicit {
+			if _, err := libraryPath(queryPath, roots); err != nil {
+				c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+				return
+			}
 		}
 	}
 
@@ -422,10 +435,14 @@ func BrowseAccessiblePath(c *gin.Context) {
 		}
 
 		childPath := filepath.ToSlash(filepath.Join(normalizedTarget, name))
-		if isPrivateOrSystemFolder(childPath) {
+		if isPrivateOrSystemFolder(childPath) && !(assistant && underDataGames(childPath)) {
 			continue
 		}
-		if !isPathAccessible(childPath, roots) {
+		if assistant {
+			if !pathInRoots(childPath, roots) {
+				continue
+			}
+		} else if !isPathAccessible(childPath, roots) {
 			continue
 		}
 
