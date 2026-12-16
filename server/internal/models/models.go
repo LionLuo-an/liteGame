@@ -180,3 +180,30 @@ func (g *Game) recordChange(tx *gorm.DB, action string) error {
 		DoUpdates: clause.AssignmentColumns([]string{"action", "changed_at"}),
 	}).Create(&change).Error
 }
+
+type AIChannel struct {
+	UserID   uint   `gorm:"primaryKey;autoIncrement:false" json:"-"`
+	Provider string `gorm:"primaryKey"`
+	Model    string
+	Secret   []byte `json:"-"`
+	Active   bool
+}
+
+type AIConversation struct {
+	ID         uint   `gorm:"primaryKey" json:"id"`
+	UserID     uint   `gorm:"index" json:"-"`
+	Title      string `json:"title"`
+	UpdatedAt  int64  `gorm:"autoUpdateTime:milli" json:"updatedAt"`
+	Revision   uint   `json:"revision"`
+	Rounds     int    `json:"rounds"`
+	Compressed int    `json:"compressed"`
+	Summary    string `json:"-"`
+}
+
+// Keep completed pairs so a failed response cannot leave an orphan prompt.
+type AIExchange struct {
+	ConversationID uint `gorm:"primaryKey;autoIncrement:false"`
+	Position       int  `gorm:"primaryKey;autoIncrement:false"`
+	Question       string
+	Answer         string
+}

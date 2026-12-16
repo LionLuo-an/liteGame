@@ -150,6 +150,19 @@ func SetupRouter(r *gin.Engine) {
 			admin.POST("/leaderboards/reset", handlers.ResetLeaderboards)
 
 			// Accessible Paths (Directory Picker)
+			admin.POST("/library/:action", handlers.RequireCurrentAdmin, handlers.LibraryBatch)
+			ai := admin.Group("/ai", handlers.RequireCurrentAdmin)
+			ai.GET("/settings", handlers.AISettings)
+			ai.PUT("/settings", handlers.AISettings)
+			ai.DELETE("/settings", handlers.AISettings)
+			ai.POST("/chat", handlers.AIChat)
+			ai.GET("/history", handlers.ListAIHistory)
+			ai.GET("/history/:id", handlers.GetAIHistory)
+			ai.POST("/history/:id/compress", handlers.CompressAIHistory)
+			ai.DELETE("/history/:id", handlers.DeleteAIHistory)
+			ai.DELETE("/history", handlers.DeleteAIHistory)
+			ai.POST("/inspect", handlers.AIInspect)
+			ai.POST("/apply", handlers.AIApply)
 			admin.GET("/accessible-paths", handlers.GetAccessiblePaths)
 			admin.GET("/accessible-paths/browse", handlers.BrowseAccessiblePath)
 		}
@@ -158,7 +171,9 @@ func SetupRouter(r *gin.Engine) {
 	// 静态资源与 HTML 无缓存中间件（HTML 禁止强缓存确保更新即时生效；模拟器核心 .data/.wasm 允许长缓存提速）
 	r.Use(func(c *gin.Context) {
 		p := c.Request.URL.Path
-		if strings.HasPrefix(p, "/emulator/core/") {
+		if strings.HasPrefix(p, "/assets/") {
+			c.Header("Cache-Control", "public, max-age=31536000, immutable")
+		} else if strings.HasPrefix(p, "/emulator/core/") {
 			c.Header("Cache-Control", "public, max-age=2592000")
 		} else if strings.HasSuffix(p, ".html") || strings.HasSuffix(p, ".htm") || p == "/" || !strings.Contains(p, ".") {
 			c.Header("Cache-Control", "no-cache, no-store, must-revalidate, max-age=0")
@@ -204,6 +219,12 @@ func SetupRouter(r *gin.Engine) {
 		c.File("../ui/index.html")
 	})
 }
+
+
+
+
+
+
 
 
 

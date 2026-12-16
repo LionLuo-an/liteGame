@@ -328,12 +328,8 @@ func handleNetplayEmit(player *NetplayPlayer, wire netplayWireMessage) {
 
 		var game models.Game
 		if gameID > 0 && database.DB != nil {
-			database.DB.First(&game, gameID)
+			database.DB.Select(gameListColumns).First(&game, gameID)
 		}
-
-		player.PlayerID = userID
-		player.Extra = payload.Extra
-		player.RoomID = sessionID
 
 		room := &NetplayRoom{
 			ID:          sessionID,
@@ -355,6 +351,12 @@ func handleNetplayEmit(player *NetplayPlayer, wire netplayWireMessage) {
 		}
 
 		netplayMgr.mu.Lock()
+		if player.RoomID != "" || netplayMgr.Rooms[sessionID] != nil {
+			netplayMgr.mu.Unlock()
+			sendAck(player, wire.ID, "已有活动房间，请退出后重试")
+			return
+		}
+		player.PlayerID, player.Extra, player.RoomID = userID, payload.Extra, sessionID
 		netplayMgr.Rooms[sessionID] = room
 		netplayMgr.mu.Unlock()
 
@@ -385,6 +387,11 @@ func handleNetplayEmit(player *NetplayPlayer, wire netplayWireMessage) {
 			sendAck(player, wire.ID, "房间不存在或已关闭", nil)
 			return
 		}
+		if player.RoomID != "" || userID == "" || room.Players[userID] != nil {
+			netplayMgr.mu.Unlock()
+			sendAck(player, wire.ID, "已在房间内或玩家信息无效", nil)
+			return
+		}
 		if room.Password != "" && room.Password != payload.Password {
 			netplayMgr.mu.Unlock()
 			sendAck(player, wire.ID, "房间密码错误", nil)
@@ -408,21 +415,18 @@ func handleNetplayEmit(player *NetplayPlayer, wire netplayWireMessage) {
 		sendAck(player, wire.ID, nil, usersMap)
 
 		netplayMgr.mu.RLock()
-		if r, ok := netplayMgr.Rooms[sessionID]; ok {
+		if r, ok := netplayMgr.Rooms[sessionID]; ok && r == room && r.Players[userID] == player {
 			r.broadcastEvent("users-updated", usersMap, userID)
 		}
 		netplayMgr.mu.RUnlock()
 
 	case "data-message":
-		if player.RoomID == "" {
-			return
-		}
 		var data interface{}
 		if err := json.Unmarshal(wire.Data, &data); err != nil {
 			return
 		}
 		netplayMgr.mu.RLock()
-		if room, ok := netplayMgr.Rooms[player.RoomID]; ok {
+		if room, ok := netplayMgr.Rooms[player.RoomID]; ok && room.Players[player.PlayerID] == player {
 			room.broadcastEvent("data-message", data, player.PlayerID)
 		}
 		netplayMgr.mu.RUnlock()
@@ -430,18 +434,15 @@ func handleNetplayEmit(player *NetplayPlayer, wire netplayWireMessage) {
 }
 
 func removePlayerFromNetplayRoom(player *NetplayPlayer) {
-	if player.RoomID == "" || player.PlayerID == "" {
-		return
-	}
-
 	netplayMgr.mu.Lock()
 	room, exists := netplayMgr.Rooms[player.RoomID]
-	if !exists {
+	if !exists || room.Players[player.PlayerID] != player {
 		netplayMgr.mu.Unlock()
 		return
 	}
 
 	delete(room.Players, player.PlayerID)
+	player.RoomID = ""
 	newOrder := make([]string, 0, len(room.PlayerOrder))
 	for _, id := range room.PlayerOrder {
 		if id != player.PlayerID {

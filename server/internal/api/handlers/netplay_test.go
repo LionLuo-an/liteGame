@@ -63,8 +63,52 @@ func TestNetplayRoomLifecycle(t *testing.T) {
 		t.Fatalf("expected guest to join room_test_1, got %q", guest.RoomID)
 	}
 
+	// Drain connect acknowledgments and roster updates before checking relay direction.
+	for len(host.Send) > 0 {
+		<-host.Send
+	}
+	for len(guest.Send) > 0 {
+		<-guest.Send
+	}
+	relay := func(from, to *NetplayPlayer, payload string) {
+		t.Helper()
+		handleNetplayEmit(from, netplayWireMessage{Type: "emit", Event: "data-message", Data: json.RawMessage(payload)})
+		if len(from.Send) != 0 || len(to.Send) != 1 {
+			t.Fatalf("wrong recipients for %s", payload)
+		}
+		var msg netplayWireMessage
+		if err := json.Unmarshal(<-to.Send, &msg); err != nil || msg.Event != "data-message" || string(msg.Data) != payload {
+			t.Fatalf("bad relay: %s", msg.Data)
+		}
+	}
+	relay(host, guest, `{"rtc":{"session":"a","type":"offer"}}`)
+	relay(guest, host, `{"rtc":{"session":"a","type":"answer"}}`)
+	relay(guest, host, `{"remote_input":{"index":7,"value":1}}`)
+	relay(guest, host, `{"request_stream":true}`)
+	removePlayerFromNetplayRoom(guest)
+	if len(host.Send) != 1 || guest.RoomID != "" {
+		t.Fatal("guest exit did not update host")
+	}
+	<-host.Send
+	second := &NetplayPlayer{Send: make(chan []byte, 16)}
+	handleNetplayEmit(second, netplayWireMessage{Type: "emit", ID: 4, Event: "join-room", Data: goodJoinData})
+	if second.RoomID != "room_test_1" {
+		t.Fatal("could not rejoin")
+	}
+	removePlayerFromNetplayRoom(guest)
+	if len(netplayMgr.Rooms["room_test_1"].Players) != 2 {
+		t.Fatal("old guest cleanup evicted new guest")
+	}
+	<-second.Send
 	// Host leaving disbands the room
 	removePlayerFromNetplayRoom(host)
+	if len(second.Send) != 1 || second.RoomID != "" {
+		t.Fatal("host exit did not disconnect guest")
+	}
+	var closed netplayWireMessage
+	if json.Unmarshal(<-second.Send, &closed) != nil || closed.Event != "disconnect" {
+		t.Fatal("missing disconnect")
+	}
 	netplayMgr.mu.RLock()
 	if len(netplayMgr.Rooms) != 0 {
 		netplayMgr.mu.RUnlock()
@@ -72,4 +116,3 @@ func TestNetplayRoomLifecycle(t *testing.T) {
 	}
 	netplayMgr.mu.RUnlock()
 }
-

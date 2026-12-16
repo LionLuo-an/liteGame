@@ -111,7 +111,9 @@ func getAccessiblePathsFilePath() string {
 }
 
 // getAccessibleRootPaths 授权根目录采集函数 (对齐飞牛 fnOS 规范与通用 Docker / Linux / Windows 环境)
-func getAccessibleRootPaths() []string {
+func getAccessibleRootPaths() []string { return collectRootPaths(true) }
+
+func collectRootPaths(discover bool) []string {
 	seen := make(map[string]struct{})
 	paths := make([]string, 0)
 
@@ -155,7 +157,7 @@ func getAccessibleRootPaths() []string {
 		}
 		// 支持冒号或分号分隔
 		for _, item := range strings.FieldsFunc(envVal, func(r rune) bool {
-			return r == ':' || r == ';'
+			return (runtime.GOOS != "windows" && r == ':') || r == ';'
 		}) {
 			addPath(item)
 		}
@@ -180,7 +182,7 @@ func getAccessibleRootPaths() []string {
 	}
 
 	// 🌟 核心规范：若存在飞牛 OS 显式授权路径，直接返回（保障容器安全隔离与上架安全合规）
-	if len(paths) > 0 {
+	if !discover || len(paths) > 0 {
 		return paths
 	}
 
@@ -333,8 +335,15 @@ func BrowseAccessiblePath(c *gin.Context) {
 		Path string `json:"path"`
 	}
 
-	roots := getAccessibleRootPaths()
 	queryPath := strings.TrimSpace(c.Query("path"))
+	explicit := c.Query("library") == "1"
+	roots := collectRootPaths(!explicit)
+	if explicit && queryPath != "" {
+		if _, err := libraryPath(queryPath, roots); err != nil {
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
+	}
 
 	// 1. 如果 path 为空或为 "."，返回授权根目录列表
 	if queryPath == "" || queryPath == "." {

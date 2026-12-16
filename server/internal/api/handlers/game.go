@@ -571,6 +571,12 @@ func buildVisibleGamesQuery(user models.User) (*gorm.DB, bool) {
 	return query, true
 }
 
+// Keep large embedded covers inside SQLite for both full and incremental lists.
+const gameListColumns = `id,name,mount_path,category_id,sort_order,is_hidden,is_landscape,tag,hot_time,game_type,created_at,updated_at,
+CASE WHEN substr(cover_path,1,10)='data:image'
+THEN '/api/games/' || id || '/cover?v=' || CASE WHEN updated_at>0 THEN updated_at ELSE length(CAST(cover_path AS BLOB)) END
+ELSE cover_path END AS cover_path`
+
 func normalizeGameListData(games []models.Game) {
 	for i := range games {
 		if games[i].GameType == "" || strings.EqualFold(games[i].GameType, "web") || strings.EqualFold(games[i].GameType, "html5") {
@@ -632,7 +638,7 @@ func ListGames(c *gin.Context) {
 	}
 
 	var games []models.Game
-	if err := query.Order("sort_order asc, created_at desc").Find(&games).Error; err != nil {
+	if err := query.Select(gameListColumns).Order("sort_order asc, created_at desc").Find(&games).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch games"})
 		return
 	}
@@ -683,7 +689,7 @@ func GetGameChanges(c *gin.Context) {
 	}
 
 	var upserts []models.Game
-	if err := query.Where("id IN ?", changedIDs).Order("sort_order asc, created_at desc").Find(&upserts).Error; err != nil {
+	if err := query.Select(gameListColumns).Where("id IN ?", changedIDs).Order("sort_order asc, created_at desc").Find(&upserts).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch changed games"})
 		return
 	}

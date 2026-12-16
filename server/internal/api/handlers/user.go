@@ -133,6 +133,17 @@ func DeleteUser(c *gin.Context) {
 		return
 	}
 
+	if err := removeConversations(tx, id, ""); err != nil {
+		tx.Rollback()
+		c.JSON(500, gin.H{"error": "Failed to delete conversations"})
+		return
+	}
+	if err := tx.Where("user_id = ?", id).Delete(&models.AIChannel{}).Error; err != nil {
+		tx.Rollback()
+		c.JSON(500, gin.H{"error": "Failed to delete AI settings"})
+		return
+	}
+
 	// 3. 删除用户本身
 	if err := tx.Delete(&models.User{}, id).Error; err != nil {
 		tx.Rollback()
