@@ -1,0 +1,38 @@
+.lg-choice, .lg-options {
+  --ink:#322455;
+  --tone:#6535c9;
+  --tint:#eee6ff;
+  --edge:#dfd3fa;
+  --surface:#fff;
+  box-sizing:border-box;
+  color:var(--ink);
+  background:var(--surface);
+  border:1px solid var(--edge);
+  border-radius:15px;
+  font:600 14px/1.45 system-ui,sans-serif;
+  text-align:left;
+}
+.dark .lg-choice, .dark .lg-options {
+  --ink:#f3f4fc;
+  --tone:#ffdc7a;
+  --tint:#423b32;
+  --edge:#ffffff24;
+  --surface:#262939;
+}
+.lg-choice, .lg-options [role=option] {
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  cursor:pointer; min-height:42px; padding:10px 13px;
+}
+.lg-choice { width:100%;min-width:0; }
+.lg-choice span { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.lg-choice svg, .lg-options svg { flex:none; color:var(--tone); }
+.lg-choice[aria-expanded=true] svg { transform:rotate(180deg); }
+.lg-choice:focus-visible, .lg-choice[aria-expanded=true] { outline:2px solid var(--tone);outline-offset:1px; }
+.lg-choice:disabled { opacity:.55;cursor:not-allowed; }
+.lg-options {
+  position:fixed; z-index:20000; padding:5px; box-shadow:0 12px 36px #180c4133;
+  overscroll-behavior:contain; overflow-y:auto; user-select:none;
+}
+.lg-options [role=option] { border-radius:10px; overflow-wrap:anywhere; }
+.lg-options [aria-selected=true] { color:var(--tone); background:var(--tint); }
+.lg-options [data-active=true], .lg-options [role=option]:hover { box-shadow:inset 0 0 0 1px var(--edge); color:var(--tone); }

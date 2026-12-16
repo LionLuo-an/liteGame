@@ -18,8 +18,15 @@
     <meta name="apple-mobile-web-app-title" content="轻游戏" />
     <title>轻游戏</title>
   </head>
-  <body style="background-color: #0b0b0f; margin: 0; padding: 0;">
+  <body style="margin: 0; padding: 0;">
     <div id="root"></div>
+    <script>
+      const themeKey = 'litegame_app_theme';
+      const theme = localStorage.getItem(themeKey) || 'light';
+      if (!['light','dark'].includes(theme)) localStorage.setItem(themeKey, 'dark');
+      document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+      document.documentElement.classList.toggle('dark', theme !== 'light');
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

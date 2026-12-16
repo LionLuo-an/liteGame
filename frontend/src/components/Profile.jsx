@@ -1,3 +1,4 @@
+import { getUserCacheKeys } from '../utils/listCache';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -19,11 +20,12 @@ import {
 // 导入拆分后的子页面组件与通用弹窗
 import CustomModal from './profile/CustomModal';
 import SubPageWrapper from './profile/SubPageWrapper';
-import GamesManager from './profile/GamesManager';
-import CategoryManager from './profile/CategoryManager';
-import UsersManager from './profile/UsersManager';
-import SettingsManager from './profile/SettingsManager';
-import SaveManager from './profile/SaveManager';
+const AISettings = React.lazy(() => import('./profile/AISettings'));
+const GamesManager = React.lazy(() => import('./profile/GamesManager'));
+const CategoryManager = React.lazy(() => import('./profile/CategoryManager'));
+const UsersManager = React.lazy(() => import('./profile/UsersManager'));
+const SettingsManager = React.lazy(() => import('./profile/SettingsManager'));
+const SaveManager = React.lazy(() => import('./profile/SaveManager'));
 import AboutView from './profile/AboutView';
 
 export default function Profile() {
@@ -85,7 +87,7 @@ export default function Profile() {
 
   const openSubPage = (mode) => {
     window.history.pushState({ viewMode: mode }, '', '');
-    setViewMode(mode);
+    React.startTransition(() => setViewMode(mode));
   };
 
   const [viewMode, setViewMode] = useState('main');
@@ -116,7 +118,7 @@ export default function Profile() {
     setIsScanningCache(true);
     let games = [];
     try {
-      const cached = localStorage.getItem('litegame_cache_games_list');
+      const cached = localStorage.getItem(getUserCacheKeys(user?.id).gamesList);
       if (cached) games = JSON.parse(cached);
     } catch (e) { }
 
@@ -139,7 +141,7 @@ export default function Profile() {
     } finally {
       setIsScanningCache(false);
     }
-  }, [fetchWithAuth]);
+  }, [fetchWithAuth, user?.id]);
 
   useEffect(() => {
     refreshCacheScan();
@@ -253,17 +255,7 @@ export default function Profile() {
     }
   }, [user]);
 
-  const handleThemeChange = (newTheme) => {
-    setTheme(newTheme);
-    localStorage.setItem('litegame_app_theme', newTheme);
-    document.documentElement.setAttribute('data-theme', newTheme);
-    if (newTheme !== 'light') {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-    window.dispatchEvent(new Event('theme-change'));
-  };
+
 
   const handleLogoutAction = () => {
     const theme = localStorage.getItem('litegame_app_theme');
@@ -384,16 +376,16 @@ export default function Profile() {
   );
 
   const renderSubHeader = (title) => (
-    <div className={`px-5 pt-safe-top pb-4 border-none flex items-center gap-3 sticky top-0 z-50 ${isDark ? 'bg-black/90' : 'bg-[#F5F6F8]/90'} backdrop-blur-md`}>
+    <div className="page-bar px-5 pt-safe-top pb-4 flex items-center gap-3 sticky top-0 z-50">
       <button onClick={handleBackButtonClick} className="w-10 h-10 rounded-full flex items-center justify-center active:bg-gray-100 dark:active:bg-white/5 -ml-2"><ArrowLeft size={24} /></button>
       <h2 className="text-xl font-black tracking-tight">{title}</h2>
     </div>
   );
 
   return (
-    <div className={`min-h-full flex flex-col pb-6 ${isDark ? 'bg-black text-white' : 'bg-[#F5F6F8] text-[#1A1A1A]'}`}>
+    <div className="min-h-full flex flex-col pb-6">
       {viewMode === 'main' && (
-        <div className="animate-in fade-in slide-in-from-right-4 duration-300">
+        <div className="profile-main">
           <div className="px-5 pt-safe-top mt-4 mb-6">
             <div className={`p-6 rounded-[32px] flex items-center gap-5 border shadow-sm ${isDark ? 'bg-[#1C1C1E] border-white/5' : 'bg-white border-black/5'}`}>
 
@@ -442,6 +434,7 @@ export default function Profile() {
                 <div className="p-3.5 border-b border-black/5 dark:border-white/5 flex items-center gap-2 opacity-70"><Shield size={16} className="ml-1" /><span className="text-xs font-black uppercase tracking-widest">管理面板</span></div>
                 <MenuItem icon={<LayoutTemplate />} label="分类配置" sublabel="管理游戏标签库" onClick={() => openSubPage('categories')} />
                 <MenuItem icon={<Gamepad2 />} label="游戏管理" sublabel="添加或下架在线配置" onClick={() => openSubPage('games')} />
+                <MenuItem icon={<Settings />} label="AI 配置" sublabel="管理渠道、模型与 API Key" onClick={() => openSubPage('library')} />
                 <MenuItem icon={<Users />} label="用户管理" sublabel="配置全站账号及权限" onClick={() => openSubPage('users')} />
               </section>
             )}
@@ -454,6 +447,7 @@ export default function Profile() {
         </div>
       )}
 
+      {user?.role === 'admin' && viewMode === 'library' && <SubPageWrapper isDark={isDark}>{renderSubHeader('AI 配置')}<AISettings {...{isDark,fetchWithAuth}} /></SubPageWrapper>}
       {viewMode === 'games' && <SubPageWrapper isDark={isDark}><GamesManager isDark={isDark} fetchWithAuth={fetchWithAuth} onBack={handleBackButtonClick} /></SubPageWrapper>}
       {viewMode === 'categories' && <SubPageWrapper isDark={isDark}>{renderSubHeader('分类配置')}<CategoryManager isDark={isDark} fetchWithAuth={fetchWithAuth} /></SubPageWrapper>}
       {viewMode === 'users' && <SubPageWrapper isDark={isDark}>{renderSubHeader('用户管理')}<UsersManager isDark={isDark} fetchWithAuth={fetchWithAuth} /></SubPageWrapper>}

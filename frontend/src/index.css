@@ -4,86 +4,41 @@
 
 /* 定义全局底色与主题系统 */
 html, html[data-theme="light"] {
-  --app-bg: #F5F6F8;
+  --app-bg: #f7f6fc;
+  --page-top: #e4dcff;
+  --page-ink: #211936;
+  --bar-bg: rgba(234,228,255,.94);
+  --accent-ink: white;
   --app-card-bg: #FFFFFF;
-  --theme-accent: #2563EB;
-  --theme-accent-gradient: linear-gradient(135deg, #2563EB 0%, #3B82F6 100%);
-  --theme-accent-glow: 0 4px 14px 0 rgba(37, 99, 235, 0.35);
+  --theme-accent: #7140df;
+  --theme-accent-gradient: linear-gradient(135deg, #7140df 0%, #8b60f4 100%);
+  --theme-accent-glow: 0 4px 14px 0 rgba(114, 68, 225, 0.35);
   --theme-border: rgba(0, 0, 0, 0.06);
   --theme-header-bg: rgba(255, 255, 255, 0.88);
-  --theme-nav-bg: rgba(255, 255, 255, 0.88);
-  --theme-badge-bg: rgba(37, 99, 235, 0.1);
-  --theme-badge-text: #2563EB;
-  --theme-ring: rgba(37, 99, 235, 0.25);
-  --theme-glow-orb-1: rgba(37, 99, 235, 0.12);
+  --theme-badge-bg: rgba(114, 68, 225, 0.1);
+  --theme-badge-text: #7140df;
+  --theme-ring: rgba(114, 68, 225, 0.25);
+  --theme-glow-orb-1: rgba(114, 68, 225, 0.12);
   --theme-glow-orb-2: rgba(147, 197, 253, 0.16);
 }
 
 html.dark, html[data-theme="dark"] {
-  --app-bg: #000000;
+  --app-bg: #111114;
+  --page-top: #303f60;
+  --page-ink: #fafaff;
+  --bar-bg: rgba(39,50,76,.94);
+  --accent-ink: #241d0b;
   --app-card-bg: #1C1C1E;
-  --theme-accent: #3B82F6;
-  --theme-accent-gradient: linear-gradient(135deg, #2563EB 0%, #3B82F6 100%);
-  --theme-accent-glow: 0 4px 14px 0 rgba(59, 130, 246, 0.35);
+  --theme-accent: #ffda70;
+  --theme-accent-gradient: linear-gradient(135deg,#ffe58f,#ffc753);
+  --theme-accent-glow: 0 4px 14px 0 rgba(255,197,69,.15);
   --theme-border: rgba(255, 255, 255, 0.08);
   --theme-header-bg: rgba(0, 0, 0, 0.85);
-  --theme-nav-bg: rgba(0, 0, 0, 0.85);
-  --theme-badge-bg: rgba(59, 130, 246, 0.15);
-  --theme-badge-text: #60A5FA;
-  --theme-ring: rgba(59, 130, 246, 0.3);
-  --theme-glow-orb-1: rgba(37, 99, 235, 0.18);
+  --theme-badge-bg: rgba(255,216,108,.13);
+  --theme-badge-text: #ffdd82;
+  --theme-ring: rgba(255,216,108,.3);
+  --theme-glow-orb-1: rgba(114, 68, 225, 0.18);
   --theme-glow-orb-2: rgba(99, 102, 241, 0.14);
-}
-
-/* 3. 赛博霓虹 (Cyber Neon) - 游戏厅电玩风格 */
-html[data-theme="cyberpunk"] {
-  --app-bg: #0A0718;
-  --app-card-bg: #140F2A;
-  --theme-accent: #FF007F;
-  --theme-accent-gradient: linear-gradient(135deg, #FF007F 0%, #7928CA 55%, #00F0FF 100%);
-  --theme-accent-glow: 0 0 16px rgba(255, 0, 127, 0.5), 0 0 8px rgba(0, 240, 255, 0.3);
-  --theme-border: rgba(255, 0, 127, 0.22);
-  --theme-header-bg: rgba(10, 7, 24, 0.88);
-  --theme-nav-bg: rgba(10, 7, 24, 0.88);
-  --theme-badge-bg: rgba(255, 0, 127, 0.18);
-  --theme-badge-text: #FF2E93;
-  --theme-ring: rgba(255, 0, 127, 0.35);
-  --theme-glow-orb-1: rgba(255, 0, 127, 0.22);
-  --theme-glow-orb-2: rgba(0, 240, 255, 0.16);
-}
-
-/* 4. 复古街机 (Retro Arcade) - 80/90s经典投币柜机 */
-html[data-theme="arcade"] {
-  --app-bg: #11141A;
-  --app-card-bg: #1A1F28;
-  --theme-accent: #FFB800;
-  --theme-accent-gradient: linear-gradient(135deg, #FFB800 0%, #FF8A00 100%);
-  --theme-accent-glow: 0 0 16px rgba(255, 184, 0, 0.45);
-  --theme-border: rgba(255, 184, 0, 0.22);
-  --theme-header-bg: rgba(17, 20, 26, 0.88);
-  --theme-nav-bg: rgba(17, 20, 26, 0.88);
-  --theme-badge-bg: rgba(255, 184, 0, 0.16);
-  --theme-badge-text: #FFC01E;
-  --theme-ring: rgba(255, 184, 0, 0.35);
-  --theme-glow-orb-1: rgba(255, 184, 0, 0.20);
-  --theme-glow-orb-2: rgba(255, 107, 0, 0.14);
-}
-
-/* 5. 暮色极光 (Cosmic Aurora) - 梦幻银河极光 */
-html[data-theme="aurora"] {
-  --app-bg: #070C15;
-  --app-card-bg: #0E1726;
-  --theme-accent: #10B981;
-  --theme-accent-gradient: linear-gradient(135deg, #10B981 0%, #6366F1 100%);
-  --theme-accent-glow: 0 0 16px rgba(16, 185, 129, 0.45), 0 0 10px rgba(99, 102, 241, 0.3);
-  --theme-border: rgba(16, 185, 129, 0.22);
-  --theme-header-bg: rgba(7, 12, 21, 0.88);
-  --theme-nav-bg: rgba(7, 12, 21, 0.88);
-  --theme-badge-bg: rgba(16, 185, 129, 0.16);
-  --theme-badge-text: #34D399;
-  --theme-ring: rgba(16, 185, 129, 0.35);
-  --theme-glow-orb-1: rgba(16, 185, 129, 0.20);
-  --theme-glow-orb-2: rgba(139, 92, 246, 0.18);
 }
 
 body {
@@ -190,7 +145,7 @@ img {
 /* 主题联动按钮与细节微调类 */
 .theme-btn-active {
   background: var(--theme-accent-gradient) !important;
-  color: #FFFFFF !important;
+  color: var(--accent-ink) !important;
   box-shadow: var(--theme-accent-glow) !important;
   border-color: transparent !important;
 }
@@ -202,47 +157,6 @@ img {
 .theme-badge {
   background-color: var(--theme-badge-bg) !important;
   color: var(--theme-badge-text) !important;
-}
-
-/* 各主题游戏卡片发光边框与阴影微调 */
-[data-theme="cyberpunk"] .game-card-shadow {
-  box-shadow: 0 4px 18px -2px rgba(255, 0, 127, 0.22), 0 0 8px 0 rgba(0, 240, 255, 0.15) !important;
-  border-color: rgba(255, 0, 127, 0.25) !important;
-}
-
-[data-theme="arcade"] .game-card-shadow {
-  box-shadow: 0 4px 18px -2px rgba(255, 184, 0, 0.22) !important;
-  border-color: rgba(255, 184, 0, 0.22) !important;
-}
-
-[data-theme="aurora"] .game-card-shadow {
-  box-shadow: 0 4px 18px -2px rgba(16, 185, 129, 0.22), 0 0 10px 0 rgba(99, 102, 241, 0.15) !important;
-  border-color: rgba(16, 185, 129, 0.22) !important;
-}
-
-/* 深色卡片背景自动适配当前主题的卡片底色 */
-[data-theme="cyberpunk"] .dark\:bg-\[\#1C1C1E\] {
-  background-color: #140F2A !important;
-}
-
-[data-theme="arcade"] .dark\:bg-\[\#1C1C1E\] {
-  background-color: #1A1F28 !important;
-}
-
-[data-theme="aurora"] .dark\:bg-\[\#1C1C1E\] {
-  background-color: #0E1726 !important;
-}
-
-[data-theme="cyberpunk"] .dark\:bg-black {
-  background-color: #0A0718 !important;
-}
-
-[data-theme="arcade"] .dark\:bg-black {
-  background-color: #11141A !important;
-}
-
-[data-theme="aurora"] .dark\:bg-black {
-  background-color: #070C15 !important;
 }
 
 /* 按钮点击态 */
@@ -264,3 +178,73 @@ img {
   background: rgba(155, 155, 155, 0.5);
   border-radius: 10px;
 }
+.app-surface {
+  color:var(--page-ink);
+  background:linear-gradient(180deg,var(--page-top),var(--app-bg) min(510px,76vh)) var(--app-bg);
+}
+.app-surface.h-screen { height:100vh; height:100dvh; }
+.page-bar { background-color:var(--bar-bg); backdrop-filter:blur(14px); }
+.library-home > .glass-header, .community > .glass-header, .app-surface > .glass-header {
+  background:transparent !important;
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+.library-home > .glass-header { position:relative; top:auto; }
+.brand-logo { border-radius:10px; box-shadow:0 4px 12px #673bcb26; }
+.home-actions button {
+  display:inline-flex; align-items:center; gap:5px; border-radius:999px;
+  padding:8px 12px; font-size:12px; font-weight:700; white-space:nowrap;
+}
+.home-actions button:active { transform:scale(.96); }
+html:not(.dark) .library-home > header input { background:rgba(255,255,255,.77); }
+@media(max-width:360px) {
+  .home-actions button { padding:8px 10px; }
+  .home-actions button span { display:none; }
+  .library-home h1 { font-size:21px; }
+}
+.library-tabs { position:relative; top:auto; }
+.dark .library-tabs .theme-btn-active { background:white !important; color:#14151b !important; box-shadow:none !important; }
+.library-home .game-card-shadow { border-radius:18px; content-visibility:auto; contain-intrinsic-size:auto 156px; }
+.dock { background:transparent; padding-top:8px; padding-bottom:max(10px,env(safe-area-inset-bottom)); }
+.spotlight { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1.2fr 1fr; gap:7px; height:clamp(184px,44vw,260px); margin-bottom:26px; }
+.spotlight button { position:relative; overflow:hidden; min-width:0; text-align:left; display:flex; align-items:flex-start; flex-direction:column; padding:14px 10px; border-radius:19px; color:#102039; background:linear-gradient(150deg,#72e3ef,#defbf3); }
+.spotlight button:nth-child(2){ grid-column:2; grid-row:1/3; background:linear-gradient(155deg,#b2a6ff,#e3dfff); }
+.spotlight button:last-child { background:linear-gradient(145deg,#ffca81,#fff0bf); }
+.spotlight strong { font-size:clamp(15px,3.9vw,24px); font-weight:900; max-width:63%; line-height:1.2; overflow-wrap:anywhere; }
+.spotlight small { opacity:.68; margin-top:4px; font-weight:700; }
+.spotlight span { position:absolute; right:5%; bottom:12%; height:72%; max-width:32%; aspect-ratio:1; display:grid; place-items:center; border-radius:24%; background:#ffffff50; box-shadow:0 8px 18px #2b224727; overflow:hidden; transform:rotate(7deg); }
+.spotlight button:nth-child(2) span { height:49%; max-width:64%; bottom:8%; right:14%; transform:rotate(-7deg); }
+.spotlight button:nth-child(2) strong { max-width:100%; }
+@media(min-width:760px){.spotlight{grid-template-columns:repeat(3,1fr);grid-template-rows:1fr;height:165px;gap:16px}.spotlight button:nth-child(2){grid-row:auto;grid-column:auto}.spotlight button{padding:20px}.spotlight button span,.spotlight button:nth-child(2) span{height:auto;width:35%;right:6%;bottom:10%}.spotlight button:nth-child(2) strong{max-width:63%}}
+
+.room-overlay {
+  margin:0;
+  overscroll-behavior:contain;
+  padding-block:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-bottom));
+}
+.room-overlay > * { flex-shrink:0; }
+html:not(.dark) {
+  --control-bg:#f2edff;
+  --control-border:#dfd3fa;
+  --control-text:#5b37ac;
+}
+html:not(.dark) :is(button, [role="button"]):where(.bg-gray-100,.bg-gray-200,.bg-gray-50,[class~="bg-gray-500/10"],[class~="bg-gray-500/15"],[class~="bg-gray-200/70"]),
+html:not(.dark) .library-tabs button:not(.theme-btn-active),
+html:not(.dark) .community header button:not(.theme-btn-active) {
+  background:var(--control-bg);
+  color:var(--control-text);
+  box-shadow:inset 0 0 0 1px var(--control-border);
+}
+html:not(.dark) :is(button,[role="button"]):where(.bg-gray-100,.bg-gray-200,.bg-gray-50,[class~="bg-gray-500/10"],[class~="bg-gray-500/15"],[class~="bg-gray-200/70"]):enabled:hover,
+html:not(.dark) .library-tabs button:not(.theme-btn-active):hover,
+html:not(.dark) .community header button:not(.theme-btn-active):hover {
+  background:#e5dcff;
+  color:#4b239f;
+}
+html:not(.dark) .community header > div:last-child { background:#ffffff94; }
+html:not(.dark) :is(input,textarea):where(.bg-gray-100,.bg-gray-50) {
+  background-color:#faf8ff;
+  border-color:var(--control-border);
+}
+html:not(.dark) .room-overlay label { color:#625579; }
+html:not(.dark) button:focus-visible { outline:2px solid var(--theme-accent); outline-offset:2px; }

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, Flame, Sparkles, Play, Gamepad2, ChevronRight, ChevronLeft, Loader2, AlertCircle, Maximize, Clock, X, RotateCw, Palette, Check, FolderArchive, ArrowLeft } from 'lucide-react';
+import { Search, Flame, Sparkles, Play, Gamepad2, ChevronRight, ChevronLeft, Loader2, AlertCircle, Maximize, Clock, X, RotateCw, Sun, Moon, FolderArchive, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { CACHE_KEYS, getUserCacheKeys, loadVersionedGameList, loadVersionedList, readCachedJson } from '../utils/listCache';
 import { getMediaUrl } from '../utils/api';
@@ -453,82 +453,19 @@ const H5FloatingCloseButton = ({ onClose, onRefresh, isMobile }) => {
   );
 };
 
-// 游戏厅主题与外观预设
-const THEME_OPTIONS = [
-  {
-    id: 'light',
-    name: '极简明朗',
-    tag: '默认浅色',
-    desc: '经典湛蓝高光与清爽白底，简约护眼',
-    bg: '#F5F6F8',
-    cardBg: '#FFFFFF',
-    accent: '#2563EB',
-    accentGradient: 'linear-gradient(135deg, #2563EB 0%, #3B82F6 100%)',
-    accentGlow: 'rgba(37, 99, 235, 0.35)',
-    borderColor: '#E5E7EB',
-    isDark: false,
-  },
-  {
-    id: 'dark',
-    name: '暗夜深邃',
-    tag: '经典深色',
-    desc: '黑曜石纯黑与极客电蓝，深邃沉浸且省电',
-    bg: '#000000',
-    cardBg: '#1C1C1E',
-    accent: '#3B82F6',
-    accentGradient: 'linear-gradient(135deg, #2563EB 0%, #3B82F6 100%)',
-    accentGlow: 'rgba(59, 130, 246, 0.35)',
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    isDark: true,
-  },
-  {
-    id: 'cyberpunk',
-    name: '赛博霓虹',
-    tag: '游戏厅限定',
-    desc: '街机电玩城洋红与青色霓虹流光，临场感拉满',
-    bg: '#0A0718',
-    cardBg: '#140F2A',
-    accent: '#FF007F',
-    accentGradient: 'linear-gradient(135deg, #FF007F 0%, #7928CA 55%, #00F0FF 100%)',
-    accentGlow: 'rgba(255, 0, 127, 0.5)',
-    borderColor: 'rgba(255, 0, 127, 0.3)',
-    isDark: true,
-  },
-  {
-    id: 'arcade',
-    name: '复古街机',
-    tag: '经典投币机',
-    desc: '80/90年代CRT显像管炭黑与暖金琥珀微光',
-    bg: '#11141A',
-    cardBg: '#1A1F28',
-    accent: '#FFB800',
-    accentGradient: 'linear-gradient(135deg, #FFB800 0%, #FF8A00 100%)',
-    accentGlow: 'rgba(255, 184, 0, 0.45)',
-    borderColor: 'rgba(255, 184, 0, 0.3)',
-    isDark: true,
-  },
-  {
-    id: 'aurora',
-    name: '暮色极光',
-    tag: '梦幻星河',
-    desc: '深空星系黑与翡翠青、星云紫双色幻彩流光',
-    bg: '#070C15',
-    cardBg: '#0E1726',
-    accent: '#10B981',
-    accentGradient: 'linear-gradient(135deg, #10B981 0%, #6366F1 100%)',
-    accentGlow: 'rgba(16, 185, 129, 0.45)',
-    borderColor: 'rgba(16, 185, 129, 0.3)',
-    isDark: true,
-  },
-];
+function cachedList(key) {
+  const list = readCachedJson(key, null);
+  return Array.isArray(list) ? list : null;
+}
 
 export default function Home() {
   const { user, fetchWithAuth } = useAuth();
-  const [games, setGames] = useState([]);
-  const [categories, setCategories] = useState([]);
+  const cacheKeys = useMemo(() => getUserCacheKeys(user?.id), [user?.id]);
+  const [games, setGames] = useState(() => cachedList(cacheKeys.gamesList) || []);
+  const [categories, setCategories] = useState(() => cachedList(cacheKeys.categoriesList) || []);
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => games.length === 0);
 
   // 模拟器同类型合并展示状态 (默认关闭 false)
   const [groupEmulators, setGroupEmulators] = useState(() => {
@@ -590,9 +527,9 @@ export default function Home() {
     return activeFolder.games.filter(g => g.name.toLowerCase().includes(query));
   }, [activeFolder, folderSearchQuery]);
 
-  // 主题与外观弹窗状态
+  // 主题切换
   const [theme, setTheme] = useState(localStorage.getItem('litegame_app_theme') || 'light');
-  const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
+
 
   useEffect(() => {
     const handleTheme = () => setTheme(localStorage.getItem('litegame_app_theme') || 'light');
@@ -602,14 +539,6 @@ export default function Home() {
       window.removeEventListener('theme-change', handleTheme);
       window.removeEventListener('storage', handleTheme);
     };
-  }, []);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('openTheme') === '1') {
-      setIsThemeModalOpen(true);
-      window.history.replaceState({}, '', window.location.pathname);
-    }
   }, []);
 
   const handleSelectTheme = (themeId) => {
@@ -625,7 +554,7 @@ export default function Home() {
   };
 
   // 👈 新增：最近游玩状态
-  const [recentGames, setRecentGames] = useState([]);
+  const [recentGames, setRecentGames] = useState(() => cachedList('litegame_recent_games_list') || []);
   const [isRecentModalOpen, setIsRecentModalOpen] = useState(false);
 
   // 分页加载状态
@@ -694,31 +623,9 @@ export default function Home() {
   });
 
   useEffect(() => {
+    let syncTimer;
     const init = async () => {
-      setLoading(true);
-
-      // 1. 优先回填对应当前用户的本地缓存，保证首屏列表秒开且用户间绝对隔离
-      const cacheKeys = getUserCacheKeys(user?.id);
-      const cachedGames = readCachedJson(cacheKeys.gamesList, null);
-      const cachedCats = readCachedJson(cacheKeys.categoriesList, null);
-      if (Array.isArray(cachedGames)) {
-        setGames(cachedGames);
-      }
-      if (Array.isArray(cachedCats)) {
-        setCategories(cachedCats);
-      }
-
-      const storedRecent = localStorage.getItem('litegame_recent_games_list');
-      if (storedRecent) {
-        try { setRecentGames(JSON.parse(storedRecent)); } catch (e) { }
-      }
-
-      const hasWarmCache = Array.isArray(cachedGames) || Array.isArray(cachedCats);
-      if (hasWarmCache) {
-        setLoading(false);
-      }
-
-      // 2. 先比对轻量 stats，再决定是否拉取完整列表
+      // 先比对轻量 stats，再决定是否拉取完整列表
       const fetchListPromise = (async () => {
         try {
           const [catsResult, gamesResult] = await Promise.all([
@@ -768,7 +675,7 @@ export default function Home() {
       };
 
       // 延迟 1.5 秒启动云存档同步，避免与首屏接口和首屏前排封面图片争抢网络连接
-      const syncTimer = setTimeout(() => {
+      syncTimer = setTimeout(() => {
         startSync();
       }, 1500);
 
@@ -780,9 +687,7 @@ export default function Home() {
 
       // 4. 等待列表网络刷新完成；无缓存时才继续维持骨架屏
       await fetchListPromise.catch(() => { });
-      if (!hasWarmCache) {
-        setLoading(false);
-      }
+      setLoading(false);
     };
 
     init();
@@ -796,7 +701,11 @@ export default function Home() {
       }, 150);
     };
     window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    return () => {
+      clearTimeout(syncTimer);
+      clearTimeout(resizeTimer);
+      window.removeEventListener('resize', handleResize);
+    };
   }, []);
 
   // 核心：设备类型探测
@@ -1190,8 +1099,17 @@ export default function Home() {
     return items;
   }, [groupEmulators, filteredGames]);
 
-  // 截取当前需要展示的项目数量
-  const displayedGames = groupedDisplayItems.slice(0, visibleCount);
+  const [featureOffset, setFeatureOffset] = useState(0);
+  const featured = useMemo(() => {
+    const total = groupedDisplayItems.length;
+    if (selectedCategory !== 'all' || searchQuery || total < 5) return [];
+    return [0, 1, 2].map(i => groupedDisplayItems[(featureOffset + i) % total]);
+  }, [groupedDisplayItems, featureOffset, selectedCategory, searchQuery]);
+
+  const displayedGames = useMemo(() => {
+    const rest = groupedDisplayItems.slice(0, visibleCount).filter(item => !featured.includes(item));
+    return rest.slice(0, visibleCount - featured.length);
+  }, [groupedDisplayItems, visibleCount, featured]);
   const isLaunchLocked = gameLoading || launchingGameId !== null;
 
   // 当搜索、切换分类或合集开关变动时，重置分页到第一页
@@ -2114,28 +2032,11 @@ export default function Home() {
 
   // --- 游戏大厅主体渲染 ---
   return (
-    <div ref={homeContainerRef} className="flex flex-col min-h-full pb-10 relative overflow-x-hidden">
-      {/* 顶部右上角梦幻高斯模糊渐变环境动效（随外观自适应，轻柔往右下角延伸） */}
-      <div
-        className="absolute -top-12 -right-12 w-80 h-96 sm:w-[460px] sm:h-[500px] pointer-events-none overflow-hidden z-0 select-none"
-        aria-hidden="true"
-      >
-        {/* 主渐变浮动气泡 */}
-        <div
-          className="absolute -top-6 -right-6 w-60 h-60 sm:w-80 sm:h-80 rounded-full blur-[72px] sm:blur-[92px] ambient-orb-1"
-          style={{ background: 'var(--theme-glow-orb-1)' }}
-        />
-        {/* 往右下方延伸的次级轻柔气泡 */}
-        <div
-          className="absolute top-24 right-4 w-44 h-44 sm:w-64 sm:h-64 rounded-full blur-[55px] sm:blur-[75px] ambient-orb-2"
-          style={{ background: 'var(--theme-glow-orb-2)' }}
-        />
-      </div>
-
+    <div ref={homeContainerRef} className="library-home flex flex-col min-h-full pb-10 relative overflow-x-clip">
       <header className="px-5 pt-safe-top pb-4 glass-header border-none relative z-20">
         <div className="flex items-center justify-between mb-4">
-          <div className="flex items-baseline gap-2">
-            <h1 className="text-2xl font-black tracking-tighter text-gray-900 dark:text-white">轻游戏</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-black tracking-tighter text-gray-900 dark:text-white flex items-center gap-2"><img width="36" height="36" src="/icon_192.png" alt="" className="brand-logo" />轻游戏</h1>
             {loading && games.length > 0 && (
               <span className="text-[10px] font-black text-indigo-500 bg-indigo-500/10 px-2.5 py-1 rounded-full flex items-center gap-1 animate-pulse select-none">
                 <Loader2 size={10} className="animate-spin" /> 同步中
@@ -2144,20 +2045,20 @@ export default function Home() {
             {/* 在手机上隐藏游戏总数，给最近游玩按钮腾出空间 */}
             {!loading && <span className="text-[11px] font-bold text-gray-400 tracking-widest uppercase hidden sm:inline">共 {filteredGames.length} 款游戏</span>}
           </div>
-          {/* 👈 顶部操作按钮区：外观（调色板）与最近游玩 */}
-          <div className="flex items-center gap-2">
+          <div className="home-actions flex items-center gap-2">
             <button
-              onClick={() => setIsThemeModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 text-xs font-bold active:scale-95 transition-all hover:bg-purple-500/20"
-              title="切换视觉外观与游戏厅风格"
+              type="button"
+              className="theme-badge"
+              onClick={() => handleSelectTheme(theme === 'dark' ? 'light' : 'dark')}
+              aria-label={theme === 'dark' ? '切换到明亮模式' : '切换到暗夜模式'}
             >
-              <Palette size={14} /> 外观
+              {theme === 'dark' ? <><Sun size={15} />明亮</> : <><Moon size={15} />暗夜</>}
             </button>
             <button
               onClick={() => setIsRecentModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 text-xs font-bold active:scale-95 transition-all hover:bg-indigo-500/20"
+              className="theme-badge" aria-label="最近游玩"
             >
-              <Clock size={14} /> 最近游玩
+              <Clock size={15} /><span>最近游玩</span>
             </button>
           </div>
         </div>
@@ -2173,7 +2074,7 @@ export default function Home() {
         </div>
       </header>
 
-      <div className="px-5 py-4 overflow-x-auto no-scrollbar flex gap-2 sticky top-[calc(60px+env(safe-area-inset-top))] z-20 bg-transparent">
+      <div className="library-tabs px-5 py-4 overflow-x-auto no-scrollbar flex gap-2 sticky top-[calc(60px+env(safe-area-inset-top))] z-20 bg-transparent">
         <button
           onClick={() => setSelectedCategory('all')}
           onFocus={(e) => e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })}
@@ -2199,7 +2100,27 @@ export default function Home() {
         ))}
       </div>
 
-      <main className="px-5 mt-4">
+      <main className="px-5 mt-1">
+        {featured.length > 0 && <>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-black text-xl">精选游戏</h2>
+            <button type="button" className="theme-accent-text flex items-center gap-1.5 text-sm font-bold py-2 pl-3 active:scale-95"
+              onClick={() => setFeatureOffset(offset => (offset + 3) % groupedDisplayItems.length)}>
+              <RotateCw size={15} aria-hidden="true" />换一换
+            </button>
+          </div>
+          <div className="spotlight" aria-live="polite">
+            {featured.map(item => <button key={item.id} disabled={isLaunchLocked}
+              onClick={() => item.isFolder ? openFolder(item) : openGame(item)}>
+              <strong className="line-clamp-2">{item.isFolder ? item.title : item.name}</strong>
+              <small>{item.isFolder ? '游戏合集' : item.game_type || 'H5'}</small>
+              <span><Gamepad2 size={44} />
+                {item.cover_path && <GameCoverImage src={getAuthenticatedUrl(item.cover_path)} alt="" />}
+              </span>
+            </button>)}
+          </div>
+        </>}
+        <h2 className="font-black text-xl mb-3">{searchQuery ? '搜索结果' : featured.length ? '更多游戏' : '游戏库'}</h2>
         {loading && games.length === 0 ? (
           <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10 gap-3 sm:gap-4 animate-in fade-in duration-300">
             {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(i => (
@@ -2335,229 +2256,9 @@ export default function Home() {
         </div>
       )}
 
-      {/* 👈 新增：外观主题风格切换弹窗 (4:3 比例实景微缩预览框) */}
-      {isThemeModalOpen && (
-        <div
-          className="fixed inset-0 z-[200] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-5 animate-in fade-in duration-200 cursor-pointer"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setIsThemeModalOpen(false);
-            }
-          }}
-        >
-          <div
-            className="w-full sm:max-w-xl bg-white dark:bg-[#1C1C1E] rounded-t-[32px] sm:rounded-[32px] shadow-2xl animate-in slide-in-from-bottom-full sm:zoom-in-95 duration-300 relative border border-black/5 dark:border-white/5 overflow-hidden flex flex-col max-h-[85vh] cursor-default"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="p-5 border-b border-black/5 dark:border-white/5 flex justify-between items-center shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center">
-                  <Palette size={18} />
-                </div>
-                <div>
-                  <h3 className="font-black text-lg text-gray-900 dark:text-white flex items-center gap-2">
-                    外观风格与主题
-                  </h3>
-                  <p className="text-[11px] font-medium text-gray-400">选择您喜爱的电玩厅风格与视觉主题</p>
-                </div>
-              </div>
-
-              <button
-                onClick={() => setIsThemeModalOpen(false)}
-                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 active:scale-90 transition-all p-1"
-              >
-                <X size={22} />
-              </button>
-            </div>
-
-            <div className="p-4 overflow-y-auto no-scrollbar flex-1">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                {THEME_OPTIONS.map((t) => {
-                  const isSelected = theme === t.id;
-                  return (
-                    <div
-                      key={t.id}
-                      onClick={() => handleSelectTheme(t.id)}
-                      className={`group relative rounded-2xl p-3 border-2 transition-all cursor-pointer flex flex-col justify-between ${isSelected
-                          ? 'border-[var(--theme-accent)] bg-blue-50/40 dark:bg-white/[0.04] shadow-md'
-                          : 'border-black/5 dark:border-white/5 hover:border-black/15 dark:hover:border-white/15 bg-gray-50/50 dark:bg-white/[0.02]'
-                        } active:scale-[0.98]`}
-                    >
-                      {/* 4:3 比例实景微缩预览框 */}
-                      <div
-                        className="w-full aspect-[4/3] rounded-xl overflow-hidden relative p-2.5 flex flex-col justify-between select-none shadow-sm transition-all mb-2.5"
-                        style={{
-                          background: t.bg,
-                          border: `1px solid ${t.borderColor}`,
-                        }}
-                      >
-                        {/* 微型顶栏 */}
-                        <div
-                          className="flex items-center justify-between pb-1.5 border-b"
-                          style={{ borderColor: t.borderColor }}
-                        >
-                          <div className="flex items-center gap-1.5">
-                            <div className="w-2 h-2 rounded-full" style={{ background: t.accent }}></div>
-                            <div
-                              className="w-8 h-1.5 rounded-full opacity-60"
-                              style={{ background: t.isDark ? '#fff' : '#000' }}
-                            ></div>
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <div
-                              className="w-5 h-2 rounded-full"
-                              style={{
-                                background: t.accentGradient,
-                                boxShadow: `0 0 6px ${t.accentGlow}`,
-                              }}
-                            ></div>
-                            <div
-                              className="w-6 h-2 rounded-full opacity-20"
-                              style={{ background: t.isDark ? '#fff' : '#000' }}
-                            ></div>
-                          </div>
-                        </div>
-
-                        {/* 微型分类胶囊按钮 */}
-                        <div className="py-1 flex items-center gap-1.5">
-                          <div
-                            className="px-2 py-0.5 rounded-full text-[8px] font-black text-white shrink-0 flex items-center gap-0.5 shadow-sm"
-                            style={{
-                              background: t.accentGradient,
-                              boxShadow: `0 0 8px ${t.accentGlow}`,
-                            }}
-                          >
-                            <Sparkles size={7} /> 全部
-                          </div>
-                          <div
-                            className="w-7 h-2 rounded-full opacity-20"
-                            style={{ background: t.isDark ? '#fff' : '#000' }}
-                          ></div>
-                          <div
-                            className="w-7 h-2 rounded-full opacity-20"
-                            style={{ background: t.isDark ? '#fff' : '#000' }}
-                          ></div>
-                        </div>
-
-                        {/* 微型游戏卡片 */}
-                        <div className="grid grid-cols-2 gap-1.5">
-                          <div
-                            className="rounded-lg p-1.5 flex flex-col gap-1 border"
-                            style={{ background: t.cardBg, borderColor: t.borderColor }}
-                          >
-                            <div
-                              className="w-full h-7 rounded-md relative overflow-hidden flex items-center justify-center"
-                              style={{
-                                background: `linear-gradient(135deg, ${t.accent}33, ${t.cardBg})`,
-                              }}
-                            >
-                              <Gamepad2 size={12} style={{ color: t.accent }} />
-                              <div className="absolute inset-0 bg-black/20 flex items-center justify-center">
-                                <div
-                                  className="w-3.5 h-3.5 rounded-full flex items-center justify-center shadow"
-                                  style={{ background: t.accentGradient }}
-                                >
-                                  <Play size={7} fill="white" className="text-white ml-0.5" />
-                                </div>
-                              </div>
-                            </div>
-                            <div
-                              className="w-4/5 h-1.5 rounded-full opacity-70"
-                              style={{ background: t.isDark ? '#fff' : '#000' }}
-                            ></div>
-                          </div>
-                          <div
-                            className="rounded-lg p-1.5 flex flex-col gap-1 border"
-                            style={{ background: t.cardBg, borderColor: t.borderColor }}
-                          >
-                            <div
-                              className="w-full h-7 rounded-md relative overflow-hidden flex items-center justify-center"
-                              style={{
-                                background: `linear-gradient(135deg, ${t.accent}22, ${t.cardBg})`,
-                              }}
-                            >
-                              <Gamepad2 size={12} style={{ color: t.accent, opacity: 0.6 }} />
-                            </div>
-                            <div
-                              className="w-3/5 h-1.5 rounded-full opacity-40"
-                              style={{ background: t.isDark ? '#fff' : '#000' }}
-                            ></div>
-                          </div>
-                        </div>
-
-                        {/* 选中高亮状态角标 */}
-                        {isSelected && (
-                          <div
-                            className="absolute top-2 right-2 w-5 h-5 rounded-full flex items-center justify-center text-white shadow-lg animate-in zoom-in-75 duration-200"
-                            style={{
-                              background: t.accentGradient,
-                              boxShadow: `0 0 10px ${t.accentGlow}`,
-                            }}
-                          >
-                            <Check size={12} strokeWidth={3} />
-                          </div>
-                        )}
-                      </div>
-
-                      {/* 标题与细节信息 */}
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-sm text-gray-900 dark:text-white">
-                            {t.name}
-                          </span>
-                          <span
-                            className="text-[9px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-wider"
-                            style={{
-                              backgroundColor: `${t.accent}18`,
-                              color: t.accent,
-                            }}
-                          >
-                            {t.tag}
-                          </span>
-                        </div>
-                        {isSelected && (
-                          <span
-                            className="text-[10px] font-black tracking-wider uppercase flex items-center gap-1"
-                            style={{ color: t.accent }}
-                          >
-                            <span
-                              className="w-1.5 h-1.5 rounded-full animate-ping"
-                              style={{ background: t.accent }}
-                            ></span>
-                            使用中
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-gray-400 mt-1 leading-relaxed">
-                        {t.desc}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="p-3.5 bg-gray-50/60 dark:bg-white/[0.02] border-t border-black/5 dark:border-white/5 text-center text-[11px] text-gray-400 font-medium">
-              ✨ 切换后自动实时生效并持久保存，所有游戏与界面按钮细节同步微调。
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* 模拟器同类型合集二级页面 */}
       {activeFolder && (
-        <div className="fixed inset-0 z-40 bg-[var(--app-bg)] flex flex-col animate-in fade-in slide-in-from-right-4 duration-200">
-          {/* 顶部右上角梦幻高斯模糊渐变环境动效 */}
-          <div
-            className="absolute -top-12 -right-12 w-80 h-96 pointer-events-none overflow-hidden z-0 select-none"
-            aria-hidden="true"
-          >
-            <div
-              className="absolute -top-6 -right-6 w-60 h-60 rounded-full blur-[72px] ambient-orb-1"
-              style={{ background: 'var(--theme-glow-orb-1)' }}
-            />
-          </div>
-
+        <div className="app-surface fixed inset-0 z-40 flex flex-col">
           {/* 顶部导航栏 */}
           <header className="px-5 pt-safe-top pb-3 glass-header border-b border-black/5 dark:border-white/5 relative z-20 shrink-0">
             <div className="flex items-center justify-between gap-3 mb-3">

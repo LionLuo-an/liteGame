@@ -252,7 +252,7 @@ const MobileFloatingGameMenu = ({
                     <span className="truncate">{netplayInfo.roomName}</span>
                     <span>{netplayInfo.playersCount}/{netplayInfo.maxPlayers} 人</span>
                   </div>
-                  {netplayInfo.isHost && onNetplaySync && (
+                  {onNetplaySync && (
                     <button
                       onClick={() => {
                         setShowMenu(false);

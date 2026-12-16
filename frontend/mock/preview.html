@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>轻游戏 · 本地样式预览</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:#12151d;color:#e8ecf6;font:13px system-ui,"Microsoft YaHei",sans-serif;color-scheme:dark}
+header,footer{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:10px;padding:12px;background:#1c202a}
+strong{font-size:15px;margin-right:6px}
+strong:before{content:"";display:inline-block;width:9px;height:9px;background:#66e0ac;border-radius:50%;margin-right:8px}
+button{background:#2c3241;color:inherit;padding:7px 11px;border:1px solid #404859;border-radius:9px;cursor:pointer;font:inherit}
+button:hover{border-color:#f6cb6b}
+#theme{color:#ffda78}
+main{position:relative;flex:1;min-height:0;overflow:hidden;background:radial-gradient(#303542 1px,transparent 1px) center/20px 20px}
+iframe{border:0;position:absolute;top:50%;left:50%;background:#111114;box-shadow:0 0 0 1px #485268,0 15px 50px #0007;transform-origin:center;border-radius:16px}
+footer{padding:7px;color:#b4bfd4;font-size:12px}
+output{font-variant-numeric:tabular-nums;color:white}
+header .lg-choice{min-height:36px;padding:6px 10px;border-radius:9px;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <strong>轻游戏 · 本地 Mock</strong>
+  <div id="device"></div>
+  <button id="rotate">旋转</button>
+  <button id="theme">切换明暗</button>
+  <div id="role"></div>
+  <div id="scene"></div>
+  <button id="login">登录页</button>
+  <button id="home">回到首页</button>
+</header>
+<main><iframe title="轻游戏前端" allowfullscreen></iframe></main>
+<footer><output></output> · 修改 frontend/src 后自动更新 · 仅模拟数据，请勿填写真实密码或密钥</footer>
+<script type="module">
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import CustomSelect from '/src/components/profile/CustomSelect.jsx';
+const $ = selector => document.querySelector(selector);
+const frame = $('iframe');
+const choices = {
+  device: ['预览尺寸', [['390,844','手机 390 × 844'],['360,800','小屏 360 × 800'],['430,932','大屏 430 × 932'],['768,1024','平板 768 × 1024'],['1440,900','桌面 1440 × 900'],['full','自适应窗口']]],
+  role: ['身份', [['admin','管理员'], ['user','普通用户']]],
+  scene: ['数据', [['normal','示例数据'], ['empty','空列表'], ['slow','慢加载']]]
+};
+const values = {};
+let rotated = false;
+function resize(){
+  const w = $('main').clientWidth - 24, h = $('main').clientHeight - 24;
+  let [x,y] = values.device === 'full' ? [w,h] : values.device.split(',').map(Number);
+  if (rotated) [x,y] = [y,x];
+  const k = Math.min(1,w/x,h/y);
+  Object.assign(frame.style,{width:x+'px',height:y+'px',transform:'translate(-50%,-50%) scale('+k+')'});
+  $('output').textContent = x+' × '+y+' · '+Math.round(k*100)+'%';
+}
+for (const [key,[label,list]] of Object.entries(choices)) {
+  const options = list.map(([value,label]) => ({value,label}));
+  const root = createRoot($('#'+key));
+  values[key] = sessionStorage.getItem('mock.'+key) || options[0].value;
+  function onChange(value) {
+    values[key]=value;
+    sessionStorage.setItem('mock.'+key,value);
+    render();
+    if(key==='device'){rotated=false;resize();}
+    else frame.src='/';
+  }
+  function render() {
+    root.render(React.createElement(CustomSelect,{label,options,value:values[key],onChange}));
+  }
+  render();
+}
+new ResizeObserver(resize).observe($('main'));
+$('#rotate').onclick = () => {rotated=!rotated;resize()};
+$('#theme').onclick = () => {
+  const key = 'litegame_app_theme';
+  localStorage.setItem(key,localStorage.getItem(key)==='light'?'dark':'light');
+  frame.contentWindow.dispatchEvent(new frame.contentWindow.Event('theme-change'));
+};
+$('#login').onclick = () => frame.src='/login';
+$('#home').onclick = () => frame.src='/';
+if (!localStorage.getItem('litegame_app_theme')) localStorage.setItem('litegame_app_theme','dark');
+frame.src='/';
+</script>
+</body>
+</html>

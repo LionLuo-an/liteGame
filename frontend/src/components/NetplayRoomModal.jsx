@@ -108,7 +108,10 @@ export default function NetplayRoomModal({ roomConfig, user, onClose }) {
     };
   }, [gameMobile, isLandscapeGame]);
 
+  const closingRef = useRef(false);
   const handleClose = async () => {
+    if (closingRef.current) return;
+    closingRef.current = true;
     if (iframeRef.current) {
       try {
         iframeRef.current.src = 'about:blank';
@@ -153,6 +156,7 @@ export default function NetplayRoomModal({ roomConfig, user, onClose }) {
   };
 
   const handleRefresh = () => {
+    if (roomConfig.mode === 'join') return handleSync();
     setLoading(true);
     setLoadProgress(5);
     setLoadError('');
@@ -190,7 +194,7 @@ export default function NetplayRoomModal({ roomConfig, user, onClose }) {
 
   useEffect(() => {
     const onMessage = (e) => {
-      if (!e.data) return;
+      if (!e.data || e.source !== iframeRef.current?.contentWindow) return;
       if (e.data.type === 'GAME_LOADING_PROGRESS') {
         if (e.data.text) setLoadStatusText(e.data.text);
         if (typeof e.data.percent === 'number') {

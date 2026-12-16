@@ -1,61 +1,95 @@
-import React, { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import React, { useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ChevronDown, Check } from 'lucide-react';
+import './CustomSelect.css';
 
-const CustomSelect = ({ value, onChange, options, placeholder, isDark, disabled }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const selectedOption = options.find(o => String(o.value) === String(value));
+export default function CustomSelect({ value, onChange, options, placeholder, label, disabled }) {
+  const id = useId();
+  const trigger = useRef(null);
+  const menu = useRef(null);
+  const [open, setOpen] = useState(false);
+  const [cursor, setCursor] = useState(0);
+  const selected = options.findIndex(o => String(o.value) === String(value));
+  const name = label || placeholder || '选择选项';
+  const expanded = open && !disabled && options.length > 0;
 
-  return (
-    <div className="relative w-full">
-      <div
-        onClick={() => { if (!disabled) setIsOpen(!isOpen); }}
-        tabIndex={disabled ? -1 : 0}
-        onBlur={() => setTimeout(() => setIsOpen(false), 200)}
-        className={`w-full flex justify-between items-center rounded-2xl px-4 py-3 text-sm font-bold transition-all border border-transparent outline-none select-none ${
-          disabled 
-            ? 'opacity-50 cursor-not-allowed' 
-            : 'cursor-pointer'
-        } ${isDark
-          ? (disabled ? 'bg-white/5' : 'bg-white/5 hover:bg-white/10 focus:border-white/20')
-          : (disabled ? 'bg-gray-100' : 'bg-gray-100 hover:bg-gray-200 focus:border-black/10')
-        }`}
-      >
-        <span className={selectedOption ? (isDark ? 'text-white' : 'text-gray-900') : 'text-gray-400'}>
-          {selectedOption ? selectedOption.label : placeholder}
-        </span>
-        <ChevronDown size={16} className={`text-gray-400 transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`} />
-      </div>
+  useLayoutEffect(() => {
+    if (!expanded) return;
+    const position = () => {
+      const box = trigger.current.getBoundingClientRect();
+      const above = box.top - 14;
+      const below = window.innerHeight - box.bottom - 14;
+      const up = below < 220 && above > below;
+      const width = Math.min(Math.max(150, box.width), window.innerWidth - 16);
+      Object.assign(menu.current.style, {
+        width: width + 'px',
+        left: Math.max(8, Math.min(box.left, window.innerWidth - width - 8)) + 'px',
+        maxHeight: Math.min(286, Math.max(48, up ? above : below)) + 'px',
+        top: up ? 'auto' : box.bottom + 6 + 'px',
+        bottom: up ? window.innerHeight - box.top + 6 + 'px' : 'auto'
+      });
+    };
+    const outside = event => {
+      if (!menu.current.contains(event.target) && !trigger.current.contains(event.target)) setOpen(false);
+    };
+    position();
+    document.addEventListener('pointerdown', outside, true);
+    window.addEventListener('scroll', position, true);
+    window.addEventListener('resize', position);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener('scroll', position, true);
+      window.removeEventListener('resize', position);
+    };
+  }, [expanded]);
 
-      <div
-        className={`absolute top-full left-0 right-0 mt-2 p-2 rounded-2xl shadow-xl z-[250] border origin-top transition-all duration-200 ${isOpen ? 'opacity-100 scale-y-100 pointer-events-auto' : 'opacity-0 scale-y-95 pointer-events-none'
-          } ${isDark ? 'bg-[#2C2C2E] border-white/5' : 'bg-white border-black/5'} max-h-56 overflow-y-auto no-scrollbar`}
-      >
-        {options.length === 0 ? (
-          <div className="px-4 py-3 text-sm font-bold text-gray-400 text-center">暂无选项</div>
-        ) : (
-          options.map((opt) => {
-            const isSelected = String(value) === String(opt.value);
-            return (
-              <div
-                key={opt.value}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onChange(opt.value);
-                  setIsOpen(false);
-                }}
-                className={`px-4 py-3 rounded-xl text-sm font-bold cursor-pointer transition-all select-none mb-1 last:mb-0 ${isSelected
-                  ? 'bg-blue-600 text-white shadow-md'
-                  : (isDark ? 'hover:bg-white/5 text-gray-300' : 'hover:bg-gray-100 text-gray-700')
-                  }`}
-              >
-                {opt.label}
-              </div>
-            );
-          })
-        )}
-      </div>
-    </div>
-  );
-};
+  useLayoutEffect(() => {
+    if (expanded) menu.current.children[cursor]?.scrollIntoView({ block: 'nearest' });
+  }, [expanded, cursor]);
 
-export default CustomSelect;
+  function toggle() {
+    setCursor(Math.max(0, selected));
+    setOpen(!expanded);
+  }
+  function choose(index) {
+    if (!options[index]) return;
+    setOpen(false);
+    trigger.current.focus({ preventScroll: true });
+    onChange(options[index].value);
+  }
+  function handleKey(e) {
+    if (e.key === 'Tab') { setOpen(false); return; }
+    if (!['ArrowDown','ArrowUp','Home','End','Enter',' ','Escape'].includes(e.key)) return;
+    if (e.key === 'Escape' && !expanded) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Escape') return setOpen(false);
+    if (!expanded) return toggle();
+    if (e.key === 'Enter' || e.key === ' ') return choose(cursor);
+    if (e.key === 'Home') return setCursor(0);
+    if (e.key === 'End') return setCursor(options.length - 1);
+    setCursor(i => (i + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length);
+  }
+
+  return <>
+    <button ref={trigger} type="button" role="combobox" aria-label={name}
+      aria-controls={expanded ? id : undefined} aria-expanded={expanded}
+      aria-activedescendant={expanded ? id + '-' + cursor : undefined}
+      className="lg-choice" disabled={disabled || !options.length}
+      onClick={toggle} onKeyDown={handleKey}>
+      <span>{options[selected]?.label ?? placeholder ?? '暂无选项'}</span>
+      <ChevronDown size={16} />
+    </button>
+    {expanded && createPortal(
+      <div ref={menu} id={id} role="listbox" aria-label={name} className="lg-options"
+        onMouseDown={e=>e.preventDefault()} onClick={e=>e.stopPropagation()}>
+        {options.map((opt,i) => (
+          <div key={opt.value} id={id + '-' + i} role="option"
+            aria-selected={selected === i} data-active={cursor === i}
+            onClick={()=>choose(i)}>
+            <span>{opt.label}</span>{selected === i && <Check size={16}/>}
+          </div>
+        ))}
+      </div>, document.body)}
+  </>;
+}

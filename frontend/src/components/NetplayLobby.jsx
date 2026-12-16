@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
+import CustomSelect from './profile/CustomSelect';
 import { Gamepad2, Plus, RefreshCw, Lock, Users, Play, X, Loader2 } from 'lucide-react';
 import { showToast } from './Toast';
 import { getMediaUrl } from '../utils/api';
@@ -81,7 +83,9 @@ export default function NetplayLobby({ isDark, fetchWithAuth, user }) {
     setShowCreateModal(true);
   };
 
+  const romRequest = React.useRef(0);
   const handleSelectGame = async (gid) => {
+    const request = ++romRequest.current;
     setSelectedGameId(gid);
     setRomsList([]);
     setSelectedRom('');
@@ -91,6 +95,7 @@ export default function NetplayLobby({ isDark, fetchWithAuth, user }) {
       const res = await fetchWithAuth(`/api/games/${gid}/roms`);
       if (res.ok) {
         const data = await res.json();
+        if (request !== romRequest.current) return;
         const roms = data.roms || [];
         setRomsList(roms);
         if (roms.length > 0) {
@@ -100,7 +105,7 @@ export default function NetplayLobby({ isDark, fetchWithAuth, user }) {
     } catch (e) {
       showToast.error('获取游戏 ROM 列表失败');
     } finally {
-      setLoadingRoms(false);
+      if (request === romRequest.current) setLoadingRoms(false);
     }
   };
 
@@ -255,11 +260,11 @@ export default function NetplayLobby({ isDark, fetchWithAuth, user }) {
       )}
 
       {/* 创建房间弹窗 */}
-      {showCreateModal && (
-        <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+      {showCreateModal && createPortal(
+        <div className="room-overlay fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex justify-center p-4 overflow-y-auto">
           <form
             onSubmit={handleCreateRoom}
-            className={`w-full max-w-md rounded-3xl p-6 shadow-2xl border space-y-4 ${isDark ? 'bg-[#1C1C1E] border-white/10 text-white' : 'bg-white border-black/5 text-gray-900'
+            className={`my-auto w-full max-w-md rounded-3xl p-6 shadow-2xl border space-y-4 ${isDark ? 'bg-[#1C1C1E] border-white/10 text-white' : 'bg-white border-black/5 text-gray-900'
               }`}
           >
             <div className="flex items-center justify-between">
@@ -273,19 +278,9 @@ export default function NetplayLobby({ isDark, fetchWithAuth, user }) {
 
             <div>
               <label className="block text-xs font-bold text-gray-400 mb-1.5">选择联机游戏（家用机 / 街机）</label>
-              <select
-                value={selectedGameId}
-                onChange={(e) => handleSelectGame(e.target.value)}
-                className={`w-full px-3.5 py-2.5 rounded-xl text-sm font-bold outline-none border ${isDark ? 'bg-black/30 border-white/10 text-white' : 'bg-gray-50 border-gray-200 text-gray-900'
-                  }`}
-              >
-                {games.length === 0 && <option value="">暂无支持联机的模拟器游戏</option>}
-                {games.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    [{g.game_type}] {g.name}
-                  </option>
-                ))}
-              </select>
+              <CustomSelect label="选择联机游戏" value={selectedGameId} onChange={handleSelectGame}
+                placeholder="暂无支持联机的模拟器游戏" disabled={!games.length}
+                options={games.map(g => ({value:String(g.id), label:'[' + g.game_type + '] ' + g.name}))} />
             </div>
 
             {loadingRoms ? (
@@ -295,16 +290,8 @@ export default function NetplayLobby({ isDark, fetchWithAuth, user }) {
             ) : romsList.length > 0 && (
               <div>
                 <label className="block text-xs font-bold text-gray-400 mb-1.5">选择具体 ROM（双方将同步加载此 ROM）</label>
-                <select
-                  value={selectedRom}
-                  onChange={(e) => setSelectedRom(e.target.value)}
-                  className={`w-full px-3.5 py-2.5 rounded-xl text-sm font-bold outline-none border ${isDark ? 'bg-black/30 border-white/10 text-white' : 'bg-gray-50 border-gray-200 text-gray-900'
-                    }`}
-                >
-                  {romsList.map((r) => (
-                    <option key={r} value={r}>{r}</option>
-                  ))}
-                </select>
+                <CustomSelect label="选择 ROM" value={selectedRom} onChange={setSelectedRom}
+                  options={romsList.map(name => ({value:name, label:name}))} />
               </div>
             )}
 
@@ -351,13 +338,13 @@ export default function NetplayLobby({ isDark, fetchWithAuth, user }) {
               创建并进入房间
             </button>
           </form>
-        </div>
+        </div>, document.body
       )}
 
       {/* 密码校验弹窗 */}
-      {passwordModal.open && (
-        <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className={`w-full max-w-xs rounded-3xl p-5 shadow-2xl border space-y-4 ${isDark ? 'bg-[#1C1C1E] border-white/10 text-white' : 'bg-white border-black/5 text-gray-900'
+      {passwordModal.open && createPortal(
+        <div className="room-overlay fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex justify-center p-4 overflow-y-auto">
+          <div className={`my-auto w-full max-w-xs rounded-3xl p-5 shadow-2xl border space-y-4 ${isDark ? 'bg-[#1C1C1E] border-white/10 text-white' : 'bg-white border-black/5 text-gray-900'
             }`}>
             <div className="font-black text-base flex items-center gap-2">
               <Lock size={16} className="text-amber-500" /> 输入房间密码
@@ -386,7 +373,7 @@ export default function NetplayLobby({ isDark, fetchWithAuth, user }) {
               </button>
             </div>
           </div>
-        </div>
+        </div>, document.body
       )}
 
       {/* 游戏房间全屏弹窗 */}

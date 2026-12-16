@@ -120,7 +120,10 @@ const RankingView = ({ isDark, fetchWithAuth }) => {
 // --- 主组件 ---
 export default function Chatroom() {
   const { user, fetchWithAuth } = useAuth();
-  const [messages, setMessages] = useState([]);
+  const [messages, setMessages] = useState(() => {
+    try { return JSON.parse(sessionStorage.getItem('cache_chat_history')) || []; }
+    catch { return []; }
+  });
   const [input, setInput] = useState('');
   const [ws, setWs] = useState(null);
   const [isConnected, setIsConnected] = useState(false);
@@ -149,20 +152,14 @@ export default function Chatroom() {
   // 拉取聊天历史记录
   useEffect(() => {
     const fetchHistory = async () => {
-      // 1. 尝试读取本地缓存（实现 0 秒瞬间渲染）
-      const cachedHistory = sessionStorage.getItem('cache_chat_history');
-      if (cachedHistory) {
-        setMessages(JSON.parse(cachedHistory));
-      }
-
-      // 2. 发起静默网络请求，获取最新 50 条（弥补切出页面期间漏掉的消息）
+      // 发起静默网络请求，获取最新 50 条（弥补切出页面期间漏掉的消息）
       try {
         const res = await fetchWithAuth('/api/chat/history');
         if (res.ok) {
           const history = await res.json();
           
           // 如果两次数据一样长（简易对比），且最新一条消息的 ID 一致，说明没新消息，可以直接 return 节省渲染
-          const parsedCache = cachedHistory ? JSON.parse(cachedHistory) : [];
+          const parsedCache = messages;
           if (parsedCache.length > 0 && history.length > 0) {
             if (parsedCache[parsedCache.length - 1].id === history[history.length - 1].id) {
               return; // 无新消息，跳过后续状态更新
@@ -297,8 +294,8 @@ export default function Chatroom() {
   };
 
   return (
-    <div className={`flex flex-col h-full ${isDark ? 'bg-[var(--app-bg)] text-white' : 'bg-[#F5F6F8] text-[#1A1A1A]'}`}>
-      <header className="px-5 pt-safe-top pb-4 glass-header border-none shadow-sm z-30">
+    <div className="community flex flex-col h-full">
+      <header className="px-5 pt-safe-top pb-4 glass-header border-none z-30">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-black tracking-tighter text-gray-900 dark:text-white">社区</h1>
@@ -392,7 +389,7 @@ export default function Chatroom() {
             })}
           </div>
 
-          <div className="px-5 pb-safe-bottom pt-4 glass-header border-none sticky bottom-0">
+          <div className="px-5 pb-2 pt-3 border-none shrink-0">
             <form onSubmit={sendMessage} className="relative mb-2">
               {/* 👈 新增：Emoji 弹出面板 */}
               {showEmoji && (

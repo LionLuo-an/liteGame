@@ -2187,61 +2187,81 @@
                 try {
                     if (emu.gameManager && typeof emu.gameManager.simulateInput === "function") {
                         emu.gameManager.simulateInput(1, msg.index, msg.value ? 1 : 0);
+                        if (msg.value) held.add(msg.index); else held.delete(msg.index);
                     }
                 } catch (e) {}
             };
 
+            let capture = null;
+            let session = null;
+            let candidates = [];
+            const held = new Set();
+            const releaseInputs = () => {
+                for (const index of held) applyRemoteInput({ index, value: 0 });
+                held.clear();
+            };
+
             const closePeer = () => {
+                releaseInputs();
+                session = null;
+                candidates = [];
                 if (pc) {
-                    try { pc.close(); } catch (e) {}
+                    pc.close();
                     pc = null;
                 }
+                // The emulator owns the audio track. Only stop our canvas capture.
+                capture?.getVideoTracks().forEach(track => track.stop());
+                capture = null;
             };
 
             const startWebRTCStream = async () => {
+                if (Object.keys(currentPlayers).length < 2) return;
                 closePeer();
                 const canvas = emu.canvas || document.querySelector("#game canvas");
-                if (!canvas || typeof canvas.captureStream !== "function") {
-                    window.parent.postMessage({ type: "NETPLAY_ERROR", message: "当前浏览器不支持画布推流" }, "*");
+                if (!canvas?.captureStream || !window.RTCPeerConnection) {
+                    window.parent.postMessage({ type: "NETPLAY_ERROR", message: "当前浏览器不支持游戏画面推流" }, "*");
                     return;
                 }
 
-                pc = new RTCPeerConnection({
-                    iceServers: [
-                        { urls: "stun:stun.l.google.com:19302" },
-                        { urls: "stun:stun.miwifi.com:3478" }
-                    ]
-                });
-
-                const videoStream = canvas.captureStream(60);
-                videoStream.getVideoTracks().forEach((t) => pc.addTrack(t, videoStream));
-
-                if (window.__lgAudioStream) {
-                    window.__lgAudioStream.getAudioTracks().forEach((t) => pc.addTrack(t, window.__lgAudioStream));
-                }
-
-                // 接收 2P 控制按键的 DataChannel（极低延迟）
-                const dc = pc.createDataChannel("input", { ordered: true });
-                dc.onmessage = (ev) => {
-                    try { applyRemoteInput(JSON.parse(ev.data)); } catch (e) {}
-                };
-
-                pc.onicecandidate = (ev) => {
-                    if (ev.candidate) {
-                        socket.emit("data-message", {
-                            rtc: { type: "candidate", candidate: ev.candidate }
-                        });
-                    }
-                };
-
+                const id = session = guid();
                 try {
-                    const offer = await pc.createOffer();
-                    await pc.setLocalDescription(offer);
+                    const peer = pc = new RTCPeerConnection({
+                        iceServers: [
+                            { urls: "stun:stun.l.google.com:19302" },
+                            { urls: "stun:stun.miwifi.com:3478" }
+                        ]
+                    });
+                    capture = canvas.captureStream(60);
+                    const video = capture.getVideoTracks()[0];
+                    if (!video) throw new Error("Missing canvas track");
+                    const media = new MediaStream([video, ...(window.__lgAudioStream?.getAudioTracks() || [])]);
+                    media.getTracks().forEach(track => peer.addTrack(track, media));
+
+                    const dc = peer.createDataChannel("input", { ordered: true });
+                    dc.onmessage = (ev) => {
+                        if (peer !== pc) return;
+                        try { applyRemoteInput(JSON.parse(ev.data)); } catch (e) {}
+                    };
+                    dc.onclose = () => { if (peer === pc) releaseInputs(); };
+                    peer.onicecandidate = (ev) => {
+                        if (peer === pc && ev.candidate) {
+                            socket.emit("data-message", {
+                                rtc: { type: "candidate", session: id, candidate: ev.candidate }
+                            });
+                        }
+                    };
+                    const offer = await peer.createOffer();
+                    if (peer !== pc) return;
+                    await peer.setLocalDescription(offer);
+                    if (peer !== pc) return;
                     socket.emit("data-message", {
-                        rtc: { type: "offer", sdp: pc.localDescription }
+                        rtc: { type: "offer", session: id, sdp: peer.localDescription }
                     });
                 } catch (err) {
+                    if (id !== session) return;
+                    closePeer();
                     console.error("[RemotePlay] createOffer failed:", err);
+                    window.parent.postMessage({ type: "NETPLAY_ERROR", message: "推流失败，请重新同步画面" }, "*");
                 }
             };
 
@@ -2277,16 +2297,22 @@
                 if (data.request_stream) {
                     startWebRTCStream();
                 }
-                if (data.rtc) {
-                    if (data.rtc.type === "answer" && pc && data.rtc.sdp) {
-                        try {
-                            await pc.setRemoteDescription(new RTCSessionDescription(data.rtc.sdp));
-                        } catch (e) { console.error("[RemotePlay] setRemoteDescription error:", e); }
-                    } else if (data.rtc.type === "candidate" && pc && data.rtc.candidate) {
-                        try {
-                            await pc.addIceCandidate(new RTCIceCandidate(data.rtc.candidate));
-                        } catch (e) {}
+                const rtc = data.rtc;
+                const peer = pc;
+                if (!rtc || !peer || (rtc.session && rtc.session !== session)) return;
+                try {
+                    if (rtc.type === "answer" && rtc.sdp) {
+                        await peer.setRemoteDescription(rtc.sdp);
+                        if (peer !== pc) return;
+                        for (const candidate of candidates.splice(0)) {
+                            await peer.addIceCandidate(candidate);
+                        }
+                    } else if (rtc.type === "candidate" && rtc.candidate) {
+                        if (peer.remoteDescription) await peer.addIceCandidate(rtc.candidate);
+                        else candidates.push(rtc.candidate);
                     }
+                } catch (err) {
+                    if (peer === pc) console.warn("[RemotePlay] signal failed:", err);
                 }
             });
 

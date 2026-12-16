@@ -1465,7 +1465,7 @@ const GamesManager = ({ isDark, fetchWithAuth, onBack }) => {
   return (
     <>
       {/* 1. Sticky 固定的头部容器，包含 SubHeader、控制栏和分类 Tabs */}
-      <div className="sticky top-0 z-50 bg-[#F5F6F8] dark:bg-black pb-2 flex-shrink-0">
+      <div className="sticky top-0 z-50 page-bar pb-2 flex-shrink-0">
         {/* 1.1 页面头部 SubHeader */}
         <div className="px-5 pt-safe-top pb-2 border-none flex items-center justify-between bg-inherit min-h-[52px]">
           {!isSearching ? (

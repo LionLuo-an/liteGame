@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { X, ArrowLeft, Loader2, Plus, ChevronRight, LayoutTemplate } from 'lucide-react';
 import { showToast } from '../Toast';
 
-const PathPicker = ({ isOpen, onClose, onConfirm, fetchWithAuth, isDark }) => {
+const PathPicker = ({ library = false, isOpen, onClose, onConfirm, fetchWithAuth, isDark }) => {
   const [currentPath, setCurrentPath] = useState('');
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -12,7 +12,7 @@ const PathPicker = ({ isOpen, onClose, onConfirm, fetchWithAuth, isDark }) => {
   const browse = useCallback(async (targetPath = '') => {
     setLoading(true);
     try {
-      const query = targetPath ? `?path=${encodeURIComponent(targetPath)}` : '';
+      const query = '?' + new URLSearchParams({ path: targetPath, ...(library ? { library: '1' } : {}) });
       const res = await fetchWithAuth(`/api/admin/accessible-paths/browse${query}`);
       if (res.ok) {
         const data = await res.json();
@@ -29,7 +29,7 @@ const PathPicker = ({ isOpen, onClose, onConfirm, fetchWithAuth, isDark }) => {
     } finally {
       setLoading(false);
     }
-  }, [fetchWithAuth]);
+  }, [fetchWithAuth, library]);
 
   useEffect(() => {
     if (isOpen) browse('');

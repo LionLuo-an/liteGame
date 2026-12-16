@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { Volume2, VolumeX, RefreshCw, Gamepad2, AlertCircle } from 'lucide-react';
 import { isCapacitor, getBaseOrigin } from '../utils/serverConfig';
-import { showToast } from './Toast';
+
 
 const KEY_TO_RETROPAD = {
   ArrowUp: 4,
@@ -38,6 +38,10 @@ export default function RemotePlayGuest({
   onRoomClosed,
   syncSignalRef
 }) {
+  const callbacks = useRef({});
+  callbacks.current = { onPlayersChange, onStatusChange, onRoomClosed };
+  const [attempt, setAttempt] = useState(0);
+  const retryRef = useRef(null);
   const videoRef = useRef(null);
   const wsRef = useRef(null);
   const pcRef = useRef(null);
@@ -82,7 +86,8 @@ export default function RemotePlayGuest({
 
   useEffect(() => {
     if (syncSignalRef) {
-      syncSignalRef.current = requestStream;
+      syncSignalRef.current = () => retryRef.current?.();
+      return () => { syncSignalRef.current = null; };
     }
   }, [requestStream, syncSignalRef]);
 
@@ -112,10 +117,40 @@ export default function RemotePlayGuest({
       }
     };
 
-    const ensurePeerConnection = () => {
-      if (pcRef.current) {
-        try { pcRef.current.close(); } catch (e) {}
+    // Parent player/status updates must never recreate the room socket.
+    let joined = false;
+    let disposed = false;
+    let session = null;
+    let retryTimer;
+    let retries = 0;
+    const pendingIce = new Map();
+    const video = videoRef.current;
+
+    const retryVideo = () => {
+      if (disposed || !joined) return;
+      if (++retries <= 2) {
+        requestStream();
+        waitForVideo();
+      } else {
+        clearTimeout(retryTimer);
+        setErrorMsg('未收到可播放的游戏画面，请检查双方网络后重新同步');
+        callbacks.current.onStatusChange?.('disconnected');
       }
+    };
+    const waitForVideo = () => {
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(retryVideo, 12000);
+    };
+
+    const ensurePeerConnection = (id) => {
+      session = id;
+      const previous = pcRef.current;
+      pcRef.current = null;
+      dcRef.current = null;
+      previous?.close();
+      setErrorMsg('');
+      setConnecting(true);
+      waitForVideo();
       const pc = new RTCPeerConnection({
         iceServers: [
           { urls: 'stun:stun.l.google.com:19302' },
@@ -123,35 +158,58 @@ export default function RemotePlayGuest({
         ]
       });
       pcRef.current = pc;
-
-      pc.ontrack = (ev) => {
-        const video = videoRef.current;
-        if (!video) return;
-        const stream = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]);
-        if (video.srcObject !== stream) {
-          video.srcObject = stream;
-        }
+      const active = () => !disposed && pcRef.current === pc;
+      // Some hosts signal audio and video with different stream IDs.
+      const media = new MediaStream();
+      video.srcObject = null;
+      video.onplaying = () => {
+        if (!active() || video.srcObject !== media || !video.videoWidth) return;
+        clearTimeout(retryTimer);
+        retries = 0;
         setConnecting(false);
-        video.muted = false;
+        setErrorMsg('');
+        callbacks.current.onStatusChange?.('connected');
+      };
+      pc.ontrack = ({ track }) => {
+        if (!active()) return;
+        media.addTrack(track);
+        if (track.kind === 'audio') {
+          setMutedNotice(video.muted);
+          return;
+        }
+        if (track.kind !== 'video') return;
+        track.onmute = () => { if (active()) waitForVideo(); };
+        track.onunmute = () => {
+          if (active() && !video.paused && video.videoWidth) clearTimeout(retryTimer);
+        };
+        video.srcObject = media;
         video.play().catch(() => {
+          if (!active()) return;
           video.muted = true;
           setMutedNotice(true);
-          video.play().catch(() => {});
+          video.play().catch(() => {
+            if (active()) setErrorMsg('浏览器阻止了视频播放，请点击继续');
+          });
         });
       };
-
-      pc.ondatachannel = (ev) => {
-        if (ev.channel && ev.channel.label === 'input') {
-          dcRef.current = ev.channel;
+      pc.onconnectionstatechange = () => {
+        if (!active()) return;
+        if (pc.connectionState === 'failed') {
+          retryVideo();
+        } else if (pc.connectionState === 'disconnected') {
+          waitForVideo();
+        } else if (pc.connectionState === 'connected' && !video.paused && video.videoWidth) {
+          clearTimeout(retryTimer);
         }
       };
-
-      pc.onicecandidate = (ev) => {
-        if (ev.candidate) {
-          emitWs('data-message', { rtc: { type: 'candidate', candidate: ev.candidate } });
+      pc.ondatachannel = ({ channel }) => {
+        if (active() && channel.label === 'input') dcRef.current = channel;
+      };
+      pc.onicecandidate = ({ candidate }) => {
+        if (active() && candidate) {
+          emitWs('data-message', { rtc: { type: 'candidate', session: id, candidate } });
         }
       };
-
       return pc;
     };
 
@@ -167,10 +225,23 @@ export default function RemotePlayGuest({
           isMe: k === playerID
         });
       }
-      if (onPlayersChange) onPlayersChange(list);
+      callbacks.current.onPlayersChange?.(list);
+    };
+
+    retryRef.current = () => {
+      setErrorMsg('');
+      setConnecting(true);
+      retries = 0;
+      if (!joined || ws.readyState !== WebSocket.OPEN) {
+        setAttempt(n => n + 1);
+      } else {
+        requestStream();
+        waitForVideo();
+      }
     };
 
     ws.onmessage = async (evt) => {
+      if (disposed) return;
       let msg;
       try { msg = JSON.parse(evt.data); } catch (e) { return; }
 
@@ -202,37 +273,64 @@ export default function RemotePlayGuest({
             return;
           }
           syncPlayers(users);
-          if (onStatusChange) onStatusChange('connected');
+          joined = true;
+          waitForVideo();
+          callbacks.current.onStatusChange?.('connecting');
           setStatusText('已加入房间，正在接收 1P 实时画面...');
         });
       } else if (msg.event === 'users-updated') {
         syncPlayers(msg.data);
       } else if (msg.event === 'disconnect') {
-        if (onStatusChange) onStatusChange('disconnected');
-        if (onRoomClosed) onRoomClosed();
+        joined = false;
+        clearTimeout(retryTimer);
+        callbacks.current.onStatusChange?.('disconnected');
+        callbacks.current.onRoomClosed?.();
       } else if (msg.event === 'data-message' && msg.data && msg.data.rtc) {
         const rtc = msg.data.rtc;
+        const id = rtc.session || 'legacy';
         if (rtc.type === 'offer' && rtc.sdp) {
           try {
-            const pc = ensurePeerConnection();
-            await pc.setRemoteDescription(new RTCSessionDescription(rtc.sdp));
+            const pc = ensurePeerConnection(id);
+            const queued = pendingIce.get(id) || [];
+            pendingIce.clear();
+            pendingIce.set(id, queued);
+            await pc.setRemoteDescription(rtc.sdp);
+            if (disposed || pcRef.current !== pc) return;
+            pendingIce.delete(id);
+            for (const candidate of queued) {
+              await pc.addIceCandidate(candidate).catch(err => console.warn('[RemotePlayGuest] ICE:', err));
+            }
             const answer = await pc.createAnswer();
+            if (disposed || pcRef.current !== pc) return;
             await pc.setLocalDescription(answer);
-            emitWs('data-message', { rtc: { type: 'answer', sdp: pc.localDescription } });
+            if (disposed || pcRef.current !== pc) return;
+            emitWs('data-message', { rtc: { type: 'answer', session: rtc.session, sdp: pc.localDescription } });
           } catch (err) {
-            console.error('[RemotePlayGuest] answer failed:', err);
+            if (!disposed && id === session) setErrorMsg('画面协商失败，请重新同步');
           }
-        } else if (rtc.type === 'candidate' && rtc.candidate && pcRef.current) {
-          try {
-            await pcRef.current.addIceCandidate(new RTCIceCandidate(rtc.candidate));
-          } catch (e) {}
+        } else if (rtc.type === 'candidate' && rtc.candidate) {
+          const pc = pcRef.current;
+          if (session === id && pc?.remoteDescription) {
+            await pc.addIceCandidate(rtc.candidate).catch(err => console.warn('[RemotePlayGuest] ICE:', err));
+          } else {
+            if (!pendingIce.has(id) && pendingIce.size < 4) pendingIce.set(id, []);
+            const queue = pendingIce.get(id);
+            if (queue && queue.length < 64) queue.push(rtc.candidate);
+          }
         }
       }
     };
 
-    ws.onerror = () => {
-      setErrorMsg('无法连接联机服务器，请检查网络或刷新重试');
-      setConnecting(false);
+    ws.onclose = ws.onerror = () => {
+      if (disposed) return;
+      joined = false;
+      clearTimeout(retryTimer);
+      const peer = pcRef.current;
+      pcRef.current = null;
+      peer?.close();
+      video.srcObject = null;
+      callbacks.current.onStatusChange?.('disconnected');
+      setErrorMsg('房间连接已断开，请重新加入');
     };
 
     const pressedKeys = new Set();
@@ -264,6 +362,13 @@ export default function RemotePlayGuest({
     window.addEventListener('blur', onBlur);
 
     return () => {
+      disposed = true;
+      clearTimeout(retryTimer);
+      retryRef.current = null;
+      ws.onclose = ws.onerror = ws.onmessage = null;
+      video.onplaying = null;
+      video.srcObject = null;
+      onBlur();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
@@ -277,7 +382,7 @@ export default function RemotePlayGuest({
         try { wsRef.current.close(); } catch (e) {}
       }
     };
-  }, [roomConfig.roomId, roomConfig.gameId, roomConfig.romName, roomConfig.roomName, roomConfig.password, user?.nickname, user?.username, sendInput, onPlayersChange, onStatusChange, onRoomClosed]);
+  }, [roomConfig.roomId, roomConfig.gameId, roomConfig.romName, roomConfig.roomName, roomConfig.password, user?.nickname, user?.username, sendInput, requestStream, attempt]);
 
   const unmuteVideo = () => {
     if (videoRef.current) {
@@ -287,7 +392,7 @@ export default function RemotePlayGuest({
     }
   };
 
-  const TouchBtn = ({ index, label, className = '' }) => (
+  const TouchBtn = React.useMemo(() => function TouchBtn({ index, label, className = '' }) { return (
     <button
       type="button"
       onTouchStart={(e) => { e.preventDefault(); sendInput(index, 1); }}
@@ -300,7 +405,7 @@ export default function RemotePlayGuest({
     >
       {label}
     </button>
-  );
+  ); }, [sendInput]);
 
   return (
     <div className="relative w-full h-full bg-black flex items-center justify-center overflow-hidden select-none">
@@ -311,13 +416,18 @@ export default function RemotePlayGuest({
         className="w-full h-full object-contain bg-black"
       />
 
-      {connecting && (
+      {(connecting || errorMsg) && (
         <div className="absolute inset-0 z-20 bg-[#0b0b0f] flex flex-col items-center justify-center text-white p-6 text-center">
           {errorMsg ? (
             <>
               <AlertCircle className="w-12 h-12 text-red-500 mb-3" />
-              <div className="text-sm font-black mb-1">加入房间失败</div>
+              <div className="text-sm font-black mb-1">联机提示</div>
               <div className="text-xs text-gray-400 max-w-xs">{errorMsg}</div>
+              <button className="mt-4 rounded-full bg-amber-300 text-black font-bold px-5 py-2" onClick={() => {
+                if (videoRef.current?.paused && videoRef.current?.videoWidth) {
+                  videoRef.current.play().catch(() => retryRef.current?.());
+                } else retryRef.current?.();
+              }}>重试</button>
             </>
           ) : (
             <>
@@ -337,7 +447,7 @@ export default function RemotePlayGuest({
         </div>
       )}
 
-      {!connecting && mutedNotice && (
+      {!connecting && !errorMsg && mutedNotice && (
         <button
           onClick={unmuteVideo}
           className="absolute top-4 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-full bg-amber-500 text-black text-xs font-black flex items-center gap-1.5 shadow-lg animate-bounce"
@@ -347,11 +457,11 @@ export default function RemotePlayGuest({
       )}
 
       {/* PC 端键盘操作提示 & 重连按钮 */}
-      {!isMobile && !connecting && (
+      {!isMobile && !connecting && !errorMsg && (
         <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1 rounded-full bg-black/65 border border-white/15 text-[10px] text-gray-300 backdrop-blur-md">
           <span>2P 键位: 方向/WASD · B:J/Z · A:K/X · Y:U/C · X:I/V · Start:Enter · Select:Shift</span>
           <button
-            onClick={requestStream}
+            onClick={() => retryRef.current?.()}
             className="text-emerald-400 hover:text-emerald-300 font-bold flex items-center gap-0.5 ml-1"
             title="重新请求 1P 画面"
           >
@@ -368,7 +478,7 @@ export default function RemotePlayGuest({
       )}
 
       {/* 移动端虚拟手柄叠加层 */}
-      {isMobile && !connecting && (
+      {isMobile && !connecting && !errorMsg && (
         <div className="absolute inset-x-0 bottom-4 px-5 flex items-end justify-between z-20 pointer-events-none">
           {/* 左侧十字方向键 */}
           <div className="grid grid-cols-3 gap-1.5 w-32 h-32 pointer-events-auto">

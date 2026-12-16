@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User, Lock, ArrowRight, Loader2, Gamepad2, Server } from 'lucide-react';
+import { User, Lock, ArrowRight, Loader2, Server } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import ServerConfigModal from './ServerConfigModal';
 import { isCapacitor, hasServerConfig, getServerUrl } from '../utils/serverConfig';
@@ -136,17 +136,15 @@ const Login = () => {
     textSub: 'text-gray-400',
     inputBg: isDark ? 'bg-white/5' : 'bg-gray-50',
     inputText: isDark ? 'text-white' : 'text-[#1A1A1A]',
-    button: isDark ? 'bg-white text-black hover:bg-gray-200' : 'bg-[#1A1A1A] text-white hover:bg-black',
+    button: 'theme-btn-active hover:brightness-105',
   };
 
   return (
-    <div className={`fixed inset-0 z-[100] overflow-y-auto flex flex-col ${isDark ? 'bg-[var(--app-bg)] text-white' : 'bg-[#F5F6F8] text-[#1A1A1A]'}`}>
+    <div className="app-surface fixed inset-0 z-[100] overflow-y-auto flex flex-col">
       <div className="flex-1 flex items-center justify-center px-6 py-12">
-        <div className={`w-full max-w-sm rounded-[40px] shadow-sm p-8 space-y-8 animate-in fade-in zoom-in-95 duration-500 ${colors.card} border border-black/5 dark:border-white/5`}>
+        <div className={`w-full max-w-sm rounded-[40px] shadow-sm p-8 space-y-8  ${colors.card} border border-black/5 dark:border-white/5`}>
           <div className="text-center space-y-3">
-            <div className="w-20 h-20 rounded-[28px] bg-blue-600 shadow-xl shadow-blue-500/30 flex items-center justify-center mx-auto mb-6 text-white">
-              <Gamepad2 size={40} strokeWidth={2.5} />
-            </div>
+            <img src="/icon_192.png" alt="轻游戏" width="80" height="80" className="mx-auto mb-6 rounded-[22px] shadow-lg" />
             <h2 className={`text-2xl font-black tracking-tighter ${colors.textMain}`}>
               {isRegister ? '加入 LITE GAME' : '欢迎回来'}
             </h2>

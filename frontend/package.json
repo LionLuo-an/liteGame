@@ -5,6 +5,7 @@
     "author":  "落地长安",
     "scripts":  {
                     "dev":  "vite",
+                    "mock":  "vite --config mock/vite.config.mjs --mode mock",
                     "build":  "vite build",
                     "preview":  "vite preview",
                     "postinstall":  "node -e \"const fs=require(\u0027fs\u0027),p=\u0027node_modules/@capacitor/android/capacitor/build.gradle\u0027;if(fs.existsSync(p)){let c=fs.readFileSync(p,\u0027utf8\u0027);c=c.replace(/JavaVersion\\.VERSION_21/g,\u0027JavaVersion.VERSION_17\u0027);fs.writeFileSync(p,c);}\""

@@ -7,6 +7,10 @@ export default {
   ],
   theme: {
     extend: {
+      colors: {
+        blue: require('tailwindcss/colors').violet,
+        indigo: require('tailwindcss/colors').violet,
+      },
       screens: {
         'xs': '480px',
       },

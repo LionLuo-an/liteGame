@@ -30,15 +30,15 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        // 产物文件名带上时间戳与 Hash，彻底解决浏览器强缓存不更新旧代码的问题
-        entryFileNames: `assets/[name]-${buildTimestamp}-[hash].js`,
-        chunkFileNames: `assets/[name]-${buildTimestamp}-[hash].js`,
-        assetFileNames: `assets/[name]-${buildTimestamp}-[hash].[ext]`,
+        entryFileNames: `assets/[name]-[hash].js`,
+        chunkFileNames: `assets/[name]-[hash].js`,
+        assetFileNames: `assets/[name]-[hash].[ext]`,
       }
     }
   },
   server: {
     proxy: {
+      '/ws/netplay': { target: 'ws://localhost:3000', ws: true },
       '/api': {
         target: 'http://localhost:3000',
         changeOrigin: true,

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Home, MessageSquare, User, Gamepad2, Loader2 } from 'lucide-react';
+import { Bot, MessageSquare, User, Gamepad2, Loader2 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 
 const Layout = ({ children }) => {
@@ -31,6 +31,7 @@ const Layout = ({ children }) => {
     const titles = {
       '/': '轻游戏',
       '/chat': '社区',
+      '/assistant': 'AI 助手',
       '/me': '我的'
     };
     if (titles[location.pathname]) {
@@ -48,7 +49,7 @@ const Layout = ({ children }) => {
     };
   }, []);
 
-  useEffect(() => {
+  React.useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
 
@@ -79,11 +80,11 @@ const Layout = ({ children }) => {
       to={to}
       className={`flex flex-col items-center gap-1 w-16 transition-all duration-300 ${
         active 
-          ? (isDark ? 'text-white' : 'text-[#1A1A1A]') 
-          : (isDark ? 'text-gray-500' : 'text-[#8E8E93]')
+          ? (isDark ? 'text-amber-300' : 'text-[var(--theme-accent)]') 
+          : (isDark ? 'text-gray-400' : 'text-slate-600')
       } active:opacity-60`}
     >
-      <div className={`p-1 rounded-xl transition-colors ${active && (isDark ? 'bg-white/10' : 'bg-black/5')}`}>
+      <div className={`p-1 rounded-xl transition-colors ${active && (isDark ? 'bg-amber-300/10' : 'bg-violet-500/10')}`}>
         {React.cloneElement(icon, {
           strokeWidth: active ? 2.5 : 2,
           size: 24,
@@ -94,15 +95,14 @@ const Layout = ({ children }) => {
   );
 
   return (
-    <div className={`flex flex-col h-screen select-none transition-colors duration-300 ${isDark ? 'bg-[var(--app-bg)] text-white' : 'bg-[#F5F6F8] text-[#1A1A1A]'}`}>
-      <div className="flex-1 overflow-y-auto relative scroll-smooth no-scrollbar" ref={scrollRef}>
+    <div className="app-surface flex flex-col h-screen select-none">
+      <div className="flex-1 overflow-y-auto relative no-scrollbar" ref={scrollRef}>
         {children}
       </div>
-      <nav className={`backdrop-blur-xl border-t flex justify-around pt-3 pb-safe-bottom px-4 z-30 transition-all duration-300 ${
-        isDark ? 'bg-[var(--theme-nav-bg)] border-[var(--theme-border)]' : 'bg-white/80 border-black/5'
-      }`}>
+      <nav className="dock flex justify-around px-4 shrink-0 z-30">
         <NavItem to="/" icon={<Gamepad2 />} label="游戏" active={isActive('/')} />
         <NavItem to="/chat" icon={<MessageSquare />} label="社区" active={isActive('/chat')} />
+        {user.role === 'admin' && <NavItem to="/assistant" icon={<Bot />} label="AI 助手" active={isActive('/assistant')} />}
         <NavItem to="/me" icon={<User />} label="我的" active={isActive('/me')} />
       </nav>
     </div>

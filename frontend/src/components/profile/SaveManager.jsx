@@ -1119,7 +1119,7 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
       />
 
       {/* 顶部胶囊 Tab 切换 */}
-      <div className="sticky top-[60px] z-40 bg-[#F5F6F8]/95 dark:bg-black/95 backdrop-blur-md pt-1 pb-3 -mx-5 px-5 border-b border-black/5 dark:border-white/5">
+      <div className="sticky top-[60px] z-40 page-bar backdrop-blur-md pt-1 pb-3 -mx-5 px-5 border-b border-black/5 dark:border-white/5">
         <div className="flex bg-gray-100 dark:bg-white/5 p-1 rounded-2xl border border-black/5 dark:border-white/5 shadow-inner">
           <button
             onClick={() => setActiveTab('backups')}
@@ -1214,7 +1214,7 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
       {activeTab === 'games' && (
         <div className="space-y-4 pt-1">
           {/* 游戏类型筛选标签 */}
-          <div className="sticky top-[118px] z-30 bg-[#F5F6F8]/95 dark:bg-black/95 backdrop-blur-md pt-1 pb-3 -mx-5 px-5 border-b border-black/5 dark:border-white/5">
+          <div className="sticky top-[118px] z-30 page-bar backdrop-blur-md pt-1 pb-3 -mx-5 px-5 border-b border-black/5 dark:border-white/5">
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               {gameTypesList.map(type => (
                 <button
