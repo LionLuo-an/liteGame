@@ -179,12 +179,12 @@ export default function NetplayLobby({ isDark, fetchWithAuth, user }) {
       {/* 顶部操作栏 */}
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <span className="text-xs font-black uppercase tracking-widest text-gray-400">
+          <span className="text-xs font-black uppercase tracking-widest text-gray-500 dark:text-gray-400">
             在线房间 ({rooms.length})
           </span>
           <button
             onClick={() => fetchRooms(false)}
-            className={`p-1.5 rounded-xl transition-all active:scale-90 ${isDark ? 'bg-white/5 hover:bg-white/10 text-gray-300' : 'bg-gray-200/70 hover:bg-gray-200 text-gray-600'}`}
+            className="p-1.5 rounded-xl theme-badge transition-all active:scale-90"
             title="刷新大厅"
           >
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
@@ -201,15 +201,17 @@ export default function NetplayLobby({ isDark, fetchWithAuth, user }) {
 
       {/* 房间列表 */}
       {loading && rooms.length === 0 ? (
-        <div className="py-16 flex flex-col items-center justify-center text-gray-400 text-xs">
-          <Loader2 className="w-6 h-6 animate-spin mb-2" />
+        <div className="community-card rounded-[22px] py-12 px-6 flex flex-col items-center justify-center text-gray-500 dark:text-gray-400 text-xs">
+          <Loader2 className="w-6 h-6 animate-spin mb-2 text-[var(--theme-accent)]" />
           正在加载联机大厅...
         </div>
       ) : rooms.length === 0 ? (
-        <div className="py-20 flex flex-col items-center justify-center text-center opacity-50 space-y-2">
-          <Gamepad2 size={42} className="text-gray-400" />
-          <div className="text-sm font-bold">暂无联机房间</div>
-          <div className="text-xs text-gray-400">点击右上角“创建房间”，邀请好友一起游玩 FC / 街机 / SNES 等经典游戏</div>
+        <div className="community-card rounded-[22px] px-6 py-10 flex flex-col items-center justify-center text-center text-gray-500 dark:text-gray-400 space-y-2">
+          <div className="w-14 h-14 rounded-2xl theme-badge flex items-center justify-center mb-1">
+            <Gamepad2 size={28} />
+          </div>
+          <div className="text-sm font-bold text-gray-700 dark:text-gray-200">暂无联机房间</div>
+          <div className="text-xs leading-relaxed max-w-xs">点击右上角“创建房间”，邀请好友一起游玩 FC / 街机 / SNES 等经典游戏</div>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -219,13 +221,12 @@ export default function NetplayLobby({ isDark, fetchWithAuth, user }) {
             return (
               <div
                 key={room.id}
-                className={`p-4 rounded-2xl border flex items-center gap-3.5 transition-all ${isDark ? 'bg-[#1C1C1E] border-white/5 text-white' : 'bg-white border-black/5 shadow-sm text-gray-900'
-                  }`}
+                className="community-card community-card-hover p-4 rounded-[22px] flex items-center gap-3.5"
               >
                 <img
                   src={coverSrc}
                   alt={room.game_name}
-                  className="w-14 h-14 rounded-xl object-cover bg-black/20 shrink-0"
+                  className="w-14 h-14 rounded-2xl object-cover bg-[var(--theme-badge-bg)] shadow-sm ring-1 ring-black/5 dark:ring-white/10 shrink-0"
                   onError={(e) => { e.target.style.display = 'none'; }}
                 />
                 <div className="flex-1 min-w-0">
@@ -236,7 +237,7 @@ export default function NetplayLobby({ isDark, fetchWithAuth, user }) {
                   <div className="text-xs text-[var(--theme-accent)] font-bold truncate mt-0.5">
                     {room.game_type} · {room.game_name}{room.rom_name ? ` (${room.rom_name})` : ''}
                   </div>
-                  <div className="flex items-center gap-3 text-[11px] text-gray-400 mt-1">
+                  <div className="flex items-center gap-3 text-[11px] text-gray-500 dark:text-gray-400 mt-1">
                     <span>房主: {room.owner_name}</span>
                     <span className="inline-flex items-center gap-1 font-bold">
                       <Users size={11} /> {room.current_players}/{room.max_players}
@@ -264,8 +265,7 @@ export default function NetplayLobby({ isDark, fetchWithAuth, user }) {
         <div className="room-overlay fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex justify-center p-4 overflow-y-auto">
           <form
             onSubmit={handleCreateRoom}
-            className={`my-auto w-full max-w-md rounded-3xl p-6 shadow-2xl border space-y-4 ${isDark ? 'bg-[#1C1C1E] border-white/10 text-white' : 'bg-white border-black/5 text-gray-900'
-              }`}
+            className="community-card my-auto w-full max-w-md rounded-3xl p-6 shadow-2xl space-y-4 text-gray-900 dark:text-white"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-black flex items-center gap-2">
@@ -344,8 +344,7 @@ export default function NetplayLobby({ isDark, fetchWithAuth, user }) {
       {/* 密码校验弹窗 */}
       {passwordModal.open && createPortal(
         <div className="room-overlay fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex justify-center p-4 overflow-y-auto">
-          <div className={`my-auto w-full max-w-xs rounded-3xl p-5 shadow-2xl border space-y-4 ${isDark ? 'bg-[#1C1C1E] border-white/10 text-white' : 'bg-white border-black/5 text-gray-900'
-            }`}>
+          <div className="community-card my-auto w-full max-w-xs rounded-3xl p-5 shadow-2xl space-y-4 text-gray-900 dark:text-white">
             <div className="font-black text-base flex items-center gap-2">
               <Lock size={16} className="text-amber-500" /> 输入房间密码
             </div>

@@ -193,25 +193,143 @@ img {
     linear-gradient(135deg, rgba(255, 255, 255, .90) 0%, rgba(246, 242, 255, .74) 100%);
   -webkit-backdrop-filter: blur(18px) saturate(150%);
   backdrop-filter: blur(18px) saturate(150%);
-  box-shadow: 0 8px 28px rgba(71, 42, 150, .09), inset 0 1px 0 rgba(255, 255, 255, .85);
+  box-shadow: 0 8px 28px rgba(71, 42, 150, .09), 0 0 16px rgba(148, 102, 255, .10), inset 0 1px 0 rgba(255, 255, 255, .85);
 }
 html.dark .profile-glass-card, html[data-theme="dark"] .profile-glass-card {
   border-color: rgba(255, 255, 255, .12);
   background:
     radial-gradient(120% 140% at 0% 0%, rgba(148, 102, 255, .20), transparent 58%),
     linear-gradient(135deg, rgba(52, 45, 78, .74) 0%, rgba(30, 28, 42, .60) 100%);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .08);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .28), 0 0 22px rgba(148, 102, 255, .14), inset 0 1px 0 rgba(255, 255, 255, .08);
 }
 /* 功能区菜单左侧图标底座：淡紫渐变半透明，替代灰色块 */
 .profile-icon-tile {
   background: linear-gradient(135deg, rgba(148, 102, 255, .18), rgba(148, 102, 255, .06));
   color: var(--theme-accent);
-  box-shadow: inset 0 0 0 1px rgba(113, 64, 223, .12);
+  box-shadow: inset 0 0 0 1px rgba(113, 64, 223, .12), 0 2px 8px rgba(148, 102, 255, .12);
 }
 html.dark .profile-icon-tile, html[data-theme="dark"] .profile-icon-tile {
   background: linear-gradient(135deg, rgba(148, 102, 255, .26), rgba(148, 102, 255, .10));
   color: #b39cff;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .10);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .10), 0 2px 10px rgba(148, 102, 255, .18);
+}
+
+/* 社区页：磨砂分段标签栏、卡片与聊天气泡 */
+.community-tabs {
+  border: 1px solid rgba(255, 255, 255, .78);
+  background: linear-gradient(135deg, rgba(255, 255, 255, .72) 0%, rgba(244, 239, 255, .50) 100%);
+  -webkit-backdrop-filter: blur(16px) saturate(145%);
+  backdrop-filter: blur(16px) saturate(145%);
+  box-shadow: 0 4px 16px rgba(71, 42, 150, .07), 0 0 14px rgba(148, 102, 255, .10), inset 0 1px 0 rgba(255, 255, 255, .85);
+}
+html.dark .community-tabs, html[data-theme="dark"] .community-tabs {
+  border-color: rgba(255, 255, 255, .10);
+  background: linear-gradient(135deg, rgba(255, 255, 255, .08) 0%, rgba(148, 102, 255, .06) 100%);
+  box-shadow: 0 0 16px rgba(148, 102, 255, .12), inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+.community-card {
+  border: 1px solid rgba(255, 255, 255, .80);
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(148, 102, 255, .10), transparent 55%),
+    linear-gradient(135deg, rgba(255, 255, 255, .90) 0%, rgba(246, 242, 255, .74) 100%);
+  -webkit-backdrop-filter: blur(16px) saturate(145%);
+  backdrop-filter: blur(16px) saturate(145%);
+  box-shadow: 0 8px 24px rgba(71, 42, 150, .08), 0 0 18px rgba(148, 102, 255, .10), inset 0 1px 0 rgba(255, 255, 255, .85);
+  transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+}
+html.dark .community-card, html[data-theme="dark"] .community-card {
+  border-color: rgba(255, 255, 255, .10);
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(148, 102, 255, .16), transparent 55%),
+    linear-gradient(135deg, rgba(52, 45, 78, .70) 0%, rgba(30, 28, 42, .56) 100%);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .26), 0 0 20px rgba(148, 102, 255, .14), inset 0 1px 0 rgba(255, 255, 255, .07);
+}
+.community-card-hover:hover {
+  transform: translateY(-1px);
+  border-color: rgba(148, 102, 255, .35);
+  box-shadow: 0 12px 28px rgba(71, 42, 150, .14), inset 0 1px 0 rgba(255, 255, 255, .9);
+}
+html.dark .community-card-hover:hover, html[data-theme="dark"] .community-card-hover:hover {
+  border-color: rgba(148, 102, 255, .35);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .09);
+}
+.chat-bubble-in {
+  border: 1px solid rgba(255, 255, 255, .78);
+  background: linear-gradient(135deg, rgba(255, 255, 255, .92) 0%, rgba(247, 243, 255, .78) 100%);
+  color: #1a1530;
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+  box-shadow: 0 6px 18px rgba(71, 42, 150, .08), 0 0 16px rgba(148, 102, 255, .09), inset 0 1px 0 rgba(255, 255, 255, .9);
+}
+html.dark .chat-bubble-in, html[data-theme="dark"] .chat-bubble-in {
+  border-color: rgba(255, 255, 255, .10);
+  background: linear-gradient(135deg, rgba(52, 45, 78, .78) 0%, rgba(30, 28, 42, .62) 100%);
+  color: #f5f3ff;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .24), 0 0 18px rgba(148, 102, 255, .13), inset 0 1px 0 rgba(255, 255, 255, .07);
+}
+.chat-bubble-out {
+  border: 1px solid rgba(255, 255, 255, .16);
+  background: linear-gradient(135deg, #7140df 0%, #8b60f4 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(114, 68, 225, .30), 0 0 20px rgba(148, 102, 255, .22), inset 0 1px 0 rgba(255, 255, 255, .22);
+}
+html.dark .chat-bubble-out, html[data-theme="dark"] .chat-bubble-out {
+  box-shadow: 0 10px 24px rgba(71, 42, 150, .45), 0 0 22px rgba(148, 102, 255, .28), inset 0 1px 0 rgba(255, 255, 255, .22);
+}
+
+/* iOS 液态玻璃风格微光描边：左上高光向紫色边缘渐变 */
+.profile-glass-card,
+.profile-icon-tile,
+.community-tabs,
+.community-card,
+.chat-bubble-in,
+.chat-bubble-out {
+  position: relative;
+}
+.profile-glass-card::before,
+.profile-icon-tile::before,
+.community-tabs::before,
+.community-card::before,
+.chat-bubble-in::before,
+.chat-bubble-out::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(135deg,
+    rgba(255, 255, 255, .96) 0%,
+    rgba(255, 255, 255, .46) 22%,
+    rgba(255, 255, 255, .08) 46%,
+    rgba(148, 102, 255, .24) 68%,
+    rgba(121, 72, 234, .58) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: .82;
+}
+html.dark .profile-glass-card::before,
+html[data-theme="dark"] .profile-glass-card::before,
+html.dark .profile-icon-tile::before,
+html[data-theme="dark"] .profile-icon-tile::before,
+html.dark .community-tabs::before,
+html[data-theme="dark"] .community-tabs::before,
+html.dark .community-card::before,
+html[data-theme="dark"] .community-card::before,
+html.dark .chat-bubble-in::before,
+html[data-theme="dark"] .chat-bubble-in::before,
+html.dark .chat-bubble-out::before,
+html[data-theme="dark"] .chat-bubble-out::before {
+  background: linear-gradient(135deg,
+    rgba(255, 255, 255, .58) 0%,
+    rgba(255, 255, 255, .20) 20%,
+    rgba(148, 102, 255, .12) 45%,
+    rgba(148, 102, 255, .34) 70%,
+    rgba(201, 178, 255, .58) 100%);
+  opacity: .9;
 }
 .library-home > .glass-header, .community > .glass-header, .app-surface > .glass-header {
   background:transparent !important;
@@ -257,19 +375,16 @@ html:not(.dark) {
   --control-text:#5b37ac;
 }
 html:not(.dark) :is(button, [role="button"]):where(.bg-gray-100,.bg-gray-200,.bg-gray-50,[class~="bg-gray-500/10"],[class~="bg-gray-500/15"],[class~="bg-gray-200/70"]),
-html:not(.dark) .library-tabs button:not(.theme-btn-active),
-html:not(.dark) .community header button:not(.theme-btn-active) {
+html:not(.dark) .library-tabs button:not(.theme-btn-active) {
   background:var(--control-bg);
   color:var(--control-text);
   box-shadow:inset 0 0 0 1px var(--control-border);
 }
 html:not(.dark) :is(button,[role="button"]):where(.bg-gray-100,.bg-gray-200,.bg-gray-50,[class~="bg-gray-500/10"],[class~="bg-gray-500/15"],[class~="bg-gray-200/70"]):enabled:hover,
-html:not(.dark) .library-tabs button:not(.theme-btn-active):hover,
-html:not(.dark) .community header button:not(.theme-btn-active):hover {
+html:not(.dark) .library-tabs button:not(.theme-btn-active):hover {
   background:#e5dcff;
   color:#4b239f;
 }
-html:not(.dark) .community header > div:last-child { background:#ffffff94; }
 html:not(.dark) :is(input,textarea):where(.bg-gray-100,.bg-gray-50) {
   background-color:#faf8ff;
   border-color:var(--control-border);

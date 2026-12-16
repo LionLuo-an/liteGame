@@ -7,7 +7,7 @@ import { buildWsUrl } from '../utils/serverConfig';
 import NetplayLobby from './NetplayLobby';
 
 // --- 排行榜子组件 ---
-const RankingView = ({ isDark, fetchWithAuth }) => {
+const RankingView = ({ fetchWithAuth }) => {
   const [subTab, setSubTab] = useState('time'); // 'time' | 'hot'
   const [timeRanks, setTimeRanks] = useState([]);
   const [hotRanks, setHotRanks] = useState([]);
@@ -39,16 +39,16 @@ const RankingView = ({ isDark, fetchWithAuth }) => {
     <div className="flex-1 overflow-y-auto px-5 pt-2 pb-5 space-y-4 no-scrollbar animate-in fade-in duration-500">
       
       {/* 榜单切换 Tab */}
-      <div className={`flex p-1 rounded-2xl mb-6 ${isDark ? 'bg-white/5' : 'bg-gray-200/50'}`}>
+      <div className="community-tabs flex p-1 rounded-[18px] mb-6">
         <button 
           onClick={() => setSubTab('time')}
-          className={`flex-1 py-2 text-xs font-black uppercase tracking-widest rounded-xl transition-all flex items-center justify-center gap-1.5 ${subTab === 'time' ? 'theme-btn-active shadow-sm' : 'text-gray-400'}`}
+          className={`flex-1 py-2 text-xs font-black uppercase tracking-widest rounded-xl transition-all flex items-center justify-center gap-1.5 ${subTab === 'time' ? 'theme-btn-active shadow-sm' : 'text-gray-500 dark:text-gray-400 hover:text-[var(--theme-accent)]'}`}
         >
           <Clock size={14} /> 游戏总时间
         </button>
         <button 
           onClick={() => setSubTab('hot')}
-          className={`flex-1 py-2 text-xs font-black uppercase tracking-widest rounded-xl transition-all flex items-center justify-center gap-1.5 ${subTab === 'hot' ? 'theme-btn-active shadow-sm' : 'text-gray-400'}`}
+          className={`flex-1 py-2 text-xs font-black uppercase tracking-widest rounded-xl transition-all flex items-center justify-center gap-1.5 ${subTab === 'hot' ? 'theme-btn-active shadow-sm' : 'text-gray-500 dark:text-gray-400 hover:text-[var(--theme-accent)]'}`}
         >
           <Flame size={14} /> 热门游玩
         </button>
@@ -56,44 +56,43 @@ const RankingView = ({ isDark, fetchWithAuth }) => {
 
       <div className="space-y-3">
         {loading ? (
-          <div className="text-center text-xs text-gray-400 py-10">加载中...</div>
+          <div className="community-card rounded-[22px] px-5 py-10 text-center text-xs text-gray-500 dark:text-gray-400">加载中...</div>
         ) : currentData.length === 0 ? (
-          <div className="text-center text-xs text-gray-400 py-10 flex flex-col items-center">
-            <Trophy size={32} className="mb-2 opacity-20" />
+          <div className="community-card rounded-[22px] px-5 py-10 text-center text-xs text-gray-500 dark:text-gray-400 flex flex-col items-center">
+            <div className="w-14 h-14 rounded-2xl theme-badge flex items-center justify-center mb-3"><Trophy size={26} /></div>
             暂无榜单数据
           </div>
         ) : (
           currentData.map((item, index) => (
             <div 
               key={item.id}
-              className={`flex items-center justify-between p-4 rounded-2xl border border-black/5 dark:border-white/5 transition-all ${
-                isDark ? 'bg-[#1C1C1E] text-white' : 'bg-white shadow-sm text-gray-900'
-              }`}
+              className="community-card p-4 rounded-[22px] flex items-center justify-between gap-3"
             >
-              <div className="flex items-center gap-4">
-                <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-black italic text-sm ${
-                  index === 0 ? 'bg-amber-400 text-white' : 
-                  index === 1 ? 'bg-gray-300 text-white' :
-                  index === 2 ? 'bg-orange-400 text-white' : 'text-gray-400'
+              <div className="flex items-center gap-3 min-w-0">
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-black italic text-sm shrink-0 shadow-sm ${
+                  index === 0 ? 'bg-gradient-to-br from-amber-300 to-amber-400 text-amber-950' :
+                  index === 1 ? 'bg-gradient-to-br from-slate-200 to-slate-300 text-slate-600' :
+                  index === 2 ? 'bg-gradient-to-br from-orange-300 to-orange-400 text-orange-950' :
+                  'bg-black/[0.04] dark:bg-white/[0.06] text-gray-400 dark:text-gray-500 shadow-none'
                 }`}>
                   {index + 1}
                 </div>
-                <div>
-                  <div className="font-bold text-[15px] flex items-center gap-2">
-                    <span>{item.nickname || item.name}</span>
+                <div className="min-w-0">
+                  <div className="font-bold text-[15px] flex items-center gap-2 min-w-0">
+                    <span className="truncate">{item.nickname || item.name}</span>
                     {subTab === 'hot' && item.collection_name && (
-                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[var(--theme-badge-bg)] text-[var(--theme-badge-text)]">
+                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[var(--theme-badge-bg)] text-[var(--theme-badge-text)] shrink-0">
                         {item.collection_name}
                       </span>
                     )}
                   </div>
-                  <div className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-0.5">
+                  <div className="text-[10px] text-gray-500 dark:text-gray-400 font-bold uppercase tracking-widest mt-0.5">
                     {subTab === 'time' ? `排名: ${index + 1}` : `游玩人次: ${item.players || 0}`}
                   </div>
                 </div>
               </div>
-              <div className="flex flex-col items-end">
-                <div className="text-sm font-black text-[var(--theme-accent)]">
+              <div className="flex flex-col items-end shrink-0">
+                <div className="text-[15px] font-black text-[var(--theme-accent)]">
                   {subTab === 'time' ? (
                     (() => {
                       const totalMins = Math.round(Number(item.playTime) || 0);
@@ -306,11 +305,11 @@ export default function Chatroom() {
           </div>
         </div>
 
-        <div className={`p-1 rounded-2xl flex gap-1 ${isDark ? 'bg-white/5' : 'bg-gray-100'}`}>
+        <div className="community-tabs p-1 rounded-[18px] flex gap-1">
           <button 
             onClick={() => setViewMode('chat')}
             className={`flex-1 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all duration-300 flex items-center justify-center gap-2 ${
-              viewMode === 'chat' ? 'theme-btn-active shadow-sm' : 'text-gray-400 hover:text-gray-200'
+              viewMode === 'chat' ? 'theme-btn-active shadow-sm' : 'text-gray-500 dark:text-gray-400 hover:text-[var(--theme-accent)]'
             }`}
           >
             <MessageSquare size={14} /> 聊天
@@ -318,7 +317,7 @@ export default function Chatroom() {
           <button 
             onClick={() => setViewMode('lobby')}
             className={`flex-1 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all duration-300 flex items-center justify-center gap-2 ${
-              viewMode === 'lobby' ? 'theme-btn-active shadow-sm' : 'text-gray-400 hover:text-gray-200'
+              viewMode === 'lobby' ? 'theme-btn-active shadow-sm' : 'text-gray-500 dark:text-gray-400 hover:text-[var(--theme-accent)]'
             }`}
           >
             <Gamepad2 size={14} /> 大厅
@@ -326,7 +325,7 @@ export default function Chatroom() {
           <button 
             onClick={() => setViewMode('rank')}
             className={`flex-1 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all duration-300 flex items-center justify-center gap-2 ${
-              viewMode === 'rank' ? 'theme-btn-active shadow-sm' : 'text-gray-400 hover:text-gray-200'
+              viewMode === 'rank' ? 'theme-btn-active shadow-sm' : 'text-gray-500 dark:text-gray-400 hover:text-[var(--theme-accent)]'
             }`}
           >
             <Trophy size={14} /> 排行
@@ -340,8 +339,10 @@ export default function Chatroom() {
         <>
           <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 pt-2 pb-6 space-y-6 no-scrollbar animate-in fade-in duration-500">
             {messages.length === 0 && (
-              <div className="flex flex-col items-center justify-center py-20 text-center space-y-4 opacity-30">
-                <Sparkles size={48} className="text-[var(--theme-accent)]" />
+              <div className="flex flex-col items-center justify-center py-16 text-center space-y-3 text-gray-500 dark:text-gray-400">
+                <div className="w-16 h-16 rounded-2xl theme-badge flex items-center justify-center">
+                  <Sparkles size={30} />
+                </div>
                 <p className="text-sm font-bold">快来开启第一个话题吧...</p>
               </div>
             )}
@@ -359,13 +360,13 @@ export default function Chatroom() {
                     <img 
                       src={getMediaUrl(avatarToUse)} 
                       onClick={() => handleAvatarClick(msg.user_id)} // 👈 新增
-                      className={`w-10 h-10 rounded-full object-cover shadow-sm shrink-0 ${user?.role === 'admin' && !isMe ? 'cursor-pointer hover:ring-2 hover:ring-red-500 transition-all' : ''}`} 
+                      className={`w-10 h-10 rounded-full object-cover shadow-sm ring-1 ring-black/5 dark:ring-white/10 shrink-0 ${user?.role === 'admin' && !isMe ? 'cursor-pointer hover:ring-2 hover:ring-red-500 transition-all' : ''}`}
                     />
                   ) : (
                     <div 
                       onClick={() => handleAvatarClick(msg.user_id)} // 👈 新增
-                      className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0 ${
-                        isMe ? 'theme-btn-active text-white' : 'bg-white/10 text-[var(--theme-accent)] border border-black/5 dark:border-white/5'
+                      className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0 shadow-sm ${
+                        isMe ? 'theme-btn-active text-white' : 'theme-badge ring-1 ring-black/5 dark:ring-white/10'
                       } ${user?.role === 'admin' && !isMe ? 'cursor-pointer hover:ring-2 hover:ring-red-500 transition-all' : ''}`}
                     >
                       {(nicknameToUse || 'G').charAt(0).toUpperCase()}
@@ -373,13 +374,13 @@ export default function Chatroom() {
                   )}
                   
                   <div className={`flex flex-col max-w-[75%] ${isMe ? 'items-end' : 'items-start'}`}>
-                    <span className="text-[11px] font-black text-gray-400 mb-1 px-1 tracking-tighter">
+                    <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400 mb-1 px-1 tracking-tight">
                       {nicknameToUse}
                     </span>
                     <div className={`px-4 py-3 rounded-[20px] text-[14px] font-medium leading-relaxed ${
-                      isMe 
-                        ? 'theme-btn-active text-white rounded-tr-none shadow-md' 
-                        : (isDark ? 'bg-[#1C1C1E] text-white rounded-tl-none border border-white/5' : 'bg-white text-[#1A1A1A] rounded-tl-none border border-black/5 shadow-sm')
+                      isMe
+                        ? 'chat-bubble-out rounded-tr-none'
+                        : 'chat-bubble-in rounded-tl-none'
                     }`}>
                       {msg.content}
                     </div>
@@ -393,7 +394,7 @@ export default function Chatroom() {
             <form onSubmit={sendMessage} className="relative mb-2">
               {/* 👈 新增：Emoji 弹出面板 */}
               {showEmoji && (
-                <div className={`absolute bottom-[110%] left-0 p-3 rounded-2xl shadow-xl grid grid-cols-8 gap-2 z-50 border animate-in fade-in zoom-in-95 duration-200 ${isDark ? 'bg-[#1C1C1E] border-white/10' : 'bg-white border-black/5'}`}>
+                <div className="absolute bottom-[110%] left-0 p-3 rounded-2xl shadow-2xl grid grid-cols-8 gap-2 z-50 border bg-white/90 dark:bg-[#1f1c2e]/95 backdrop-blur-xl border-white/70 dark:border-white/10 animate-in fade-in zoom-in-95 duration-200">
                   {EMOJIS.map(emoji => (
                     <button
                       key={emoji}
@@ -421,11 +422,7 @@ export default function Chatroom() {
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="聊点什么吧..."
-                className={`w-full border-none rounded-2xl py-4 pl-12 pr-14 text-sm font-bold transition-all focus:outline-none focus:ring-2 focus:ring-[var(--theme-accent)] ${
-                  isDark 
-                    ? 'bg-[#1C1C1E] text-white' 
-                    : 'bg-gray-100 text-[#1A1A1A]' 
-                }`}
+                className="w-full rounded-2xl py-4 pl-12 pr-14 text-sm font-bold text-gray-900 dark:text-white bg-white/80 dark:bg-white/[0.06] backdrop-blur-xl border border-white/70 dark:border-white/10 shadow-sm transition-all placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-[var(--theme-accent)]"
               />
               <button 
                 type="submit"
@@ -438,7 +435,7 @@ export default function Chatroom() {
           </div>
         </>
       ) : (
-        <RankingView isDark={isDark} fetchWithAuth={fetchWithAuth} />
+        <RankingView fetchWithAuth={fetchWithAuth} />
       )}
       {muteModal.isOpen && muteModal.targetUser && (
         <div 
