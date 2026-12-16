@@ -669,14 +669,14 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
         if (k) {
-          if (k.startsWith(prefix) || k.startsWith(`litegame_flash_vpad_${game.id}`) || k.includes(`_${game.id}_`) || h5KeyMap[k] === gIdStr) {
+          if (k.startsWith(prefix) || k.startsWith(`__lg_g${gIdStr}_`) || k.startsWith(`litegame_flash_vpad_${game.id}`) || k.includes(`_${game.id}_`) || h5KeyMap[k] === gIdStr) {
             keysToRemove.push(k);
           }
         }
       }
       const idbEntries = await SaveDB.getAllEntries();
       for (const [k] of idbEntries) {
-        if (typeof k === 'string' && (k.startsWith(prefix) || k.startsWith(`litegame_flash_vpad_${game.id}`) || k.includes(`_${game.id}_`) || h5KeyMap[k] === gIdStr)) {
+        if (typeof k === 'string' && (k.startsWith(prefix) || k.startsWith(`__lg_g${gIdStr}_`) || k.startsWith(`litegame_flash_vpad_${game.id}`) || k.includes(`_${game.id}_`) || h5KeyMap[k] === gIdStr)) {
           keysToRemove.push(k);
         }
       }
@@ -715,7 +715,7 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
     // 1. 查找 SaveDB 中与该游戏相关的 Key
     const dbKeys = await SaveDB.getAllKeys();
     for (const k of dbKeys) {
-      if (typeof k === 'string' && (k.startsWith(prefix) || k.includes(`_${game.id}_`) || k.startsWith(`${game.id}_`) || h5KeyMap[k] === gIdStr)) {
+      if (typeof k === 'string' && (k.startsWith(prefix) || k.startsWith(`__lg_g${gIdStr}_`) || k.includes(`_${game.id}_`) || k.startsWith(`${game.id}_`) || h5KeyMap[k] === gIdStr)) {
         matchedKeys.push(k);
       }
     }
@@ -723,7 +723,7 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
     // 2. 查找 localStorage 中与该游戏相关的 Key
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && (k.startsWith(prefix) || k.includes(`_${game.id}_`) || k.startsWith(`${game.id}_`) || h5KeyMap[k] === gIdStr)) {
+      if (k && (k.startsWith(prefix) || k.startsWith(`__lg_g${gIdStr}_`) || k.includes(`_${game.id}_`) || k.startsWith(`${game.id}_`) || h5KeyMap[k] === gIdStr)) {
         matchedKeys.push(k);
       }
     }

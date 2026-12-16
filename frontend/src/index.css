@@ -411,15 +411,15 @@ html:not(.dark) .library-home > header input { background:rgba(255,255,255,.77);
 .library-home .game-card-shadow { border-radius:18px; content-visibility:auto; contain-intrinsic-size:auto 156px; }
 .dock { background:transparent; padding-top:8px; padding-bottom:max(10px,env(safe-area-inset-bottom)); }
 .spotlight { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1.2fr 1fr; gap:7px; height:clamp(184px,44vw,260px); margin-bottom:26px; }
-.spotlight button { position:relative; overflow:hidden; min-width:0; text-align:left; display:flex; align-items:flex-start; flex-direction:column; padding:14px 10px; border-radius:19px; color:#102039; background:linear-gradient(150deg,#72e3ef,#defbf3); }
-.spotlight button:nth-child(2){ grid-column:2; grid-row:1/3; background:linear-gradient(155deg,#b2a6ff,#e3dfff); }
-.spotlight button:last-child { background:linear-gradient(145deg,#ffca81,#fff0bf); }
-.spotlight strong { font-size:clamp(15px,3.9vw,24px); font-weight:900; max-width:63%; line-height:1.2; overflow-wrap:anywhere; }
-.spotlight small { opacity:.68; margin-top:4px; font-weight:700; }
-.spotlight span { position:absolute; right:5%; bottom:12%; height:72%; max-width:32%; aspect-ratio:1; display:grid; place-items:center; border-radius:24%; background:#ffffff50; box-shadow:0 8px 18px #2b224727; overflow:hidden; transform:rotate(7deg); }
-.spotlight button:nth-child(2) span { height:49%; max-width:64%; bottom:8%; right:14%; transform:rotate(-7deg); }
-.spotlight button:nth-child(2) strong { max-width:100%; }
-@media(min-width:760px){.spotlight{grid-template-columns:repeat(3,1fr);grid-template-rows:1fr;height:165px;gap:16px}.spotlight button:nth-child(2){grid-row:auto;grid-column:auto}.spotlight button{padding:20px}.spotlight button span,.spotlight button:nth-child(2) span{height:auto;width:35%;right:6%;bottom:10%}.spotlight button:nth-child(2) strong{max-width:63%}}
+.spotlight button { position:relative; overflow:hidden; min-width:0; text-align:left; display:flex; align-items:flex-start; flex-direction:column; justify-content:flex-end; padding:14px; gap:2px; border-radius:19px; color:#fff; background:linear-gradient(150deg,#5f4bdb,#231a4f); }
+.spotlight button:nth-child(2){ grid-column:2; grid-row:1/3; background:linear-gradient(155deg,#6d5be8,#241c55); }
+.spotlight button:last-child { background:linear-gradient(145deg,#7c4dcc,#2a1b42); }
+.spotlight button::after { content:''; position:absolute; inset:0; z-index:20; pointer-events:none; background:linear-gradient(180deg,rgba(0,0,0,0) 28%,rgba(16,12,35,.22) 48%,rgba(12,9,28,.78) 100%); }
+.spotlight strong { position:relative; z-index:30; font-size:clamp(14px,2.4vw,17px); font-weight:900; max-width:100%; line-height:1.25; overflow-wrap:anywhere; }
+.spotlight small { position:relative; z-index:30; font-size:clamp(10px,1.4vw,12px); opacity:.82; margin-top:2px; font-weight:700; }
+.spotlight span { position:absolute; inset:0; z-index:0; width:auto; height:auto; max-width:none; aspect-ratio:auto; display:flex; align-items:center; justify-content:center; border-radius:0; background:transparent; box-shadow:none; color:rgba(255,255,255,.32); overflow:hidden; transform:none; }
+.spotlight button:nth-child(2) span { height:auto; max-width:none; bottom:auto; right:auto; transform:none; }
+@media(min-width:760px){.spotlight{grid-template-columns:repeat(3,1fr);grid-template-rows:1fr;height:165px;gap:16px}.spotlight button:nth-child(2){grid-row:auto;grid-column:auto}.spotlight button{padding:16px}.spotlight strong{font-size:clamp(15px,1.35vw,17px)}.spotlight small{font-size:12px}.spotlight span,.spotlight button:nth-child(2) span{inset:0;width:auto;height:auto;right:auto;bottom:auto}}
 
 .room-overlay {
   margin:0;

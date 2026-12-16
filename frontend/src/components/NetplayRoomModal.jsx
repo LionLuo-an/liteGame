@@ -2,14 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RefreshCw, Users, Lock, Gamepad2, AlertCircle } from 'lucide-react';
 import { StatusBar } from '@capacitor/status-bar';
-import { registerPlugin } from '@capacitor/core';
 import { isCapacitor, getBaseOrigin } from '../utils/serverConfig';
 import { useAuth } from '../hooks/useAuth';
 import { showToast } from './Toast';
 import MobileFloatingGameMenu from './MobileFloatingGameMenu';
 import RemotePlayGuest from './RemotePlayGuest';
-
-const FullScreen = registerPlugin('FullScreen');
+import { FullScreen } from '../utils/fullScreenPlugin';
 
 export default function NetplayRoomModal({ roomConfig, user, onClose }) {
   const { fetchWithAuth } = useAuth();

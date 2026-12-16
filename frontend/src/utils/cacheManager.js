@@ -3,7 +3,7 @@
  * 负责扫描、统计及定向清理各类本地临时缓存
  * 🛡️ 核心准则：绝对不触碰游戏存档（LiteGameSavesDB、EmulatorJS-states、litegame_save_*、litegame_flash_vpad_*）
  */
-import { registerPlugin } from '@capacitor/core';
+import { FullScreen } from './fullScreenPlugin';
 
 export const CACHE_CATEGORIES = [
   {
@@ -338,7 +338,6 @@ export async function cleanSelectedCaches({
     }
     if (isCapacitor) {
       try {
-        const FullScreen = registerPlugin('FullScreen');
         if (typeof FullScreen.clearCache === 'function') {
           await FullScreen.clearCache();
         }

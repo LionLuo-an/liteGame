@@ -1,3 +1,5 @@
+import { safeSetLocalStorage } from './safeStorage';
+
 const withCacheBuster = (url) => {
   const separator = url.includes('?') ? '&' : '?';
   return `${url}${separator}_t=${Date.now()}`;
@@ -31,9 +33,10 @@ export const readCachedJson = (key, fallback = null) => {
 
 export const writeCachedJson = (key, value) => {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    return safeSetLocalStorage(key, JSON.stringify(value));
   } catch (error) {
     console.warn(`Failed to write cache for ${key}`, error);
+    return false;
   }
 };
 

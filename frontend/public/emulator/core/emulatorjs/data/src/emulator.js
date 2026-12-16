@@ -2980,6 +2980,7 @@ class EmulatorJS {
                     this.gamepadSelection[player] = controller;
                     this.updateGamepadLabels();
                 }
+                this.saveSettings();
             });
             const def = this.createElement("option");
             def.setAttribute("value", "notconnected");
@@ -4248,14 +4249,42 @@ class EmulatorJS {
         const coreSpecific = {
             controlSettings: this.controls,
             settings: this.settings,
-            cheats: this.cheats
+            cheats: this.cheats,
+            gamepadSelection: Array.isArray(this.gamepadSelection) ? this.gamepadSelection : []
         }
         const ejs_settings = {
             volume: this.volume,
             muted: this.muted
         }
-        localStorage.setItem("ejs-settings", JSON.stringify(ejs_settings));
-        localStorage.setItem(this.getLocalStorageKey(), JSON.stringify(coreSpecific));
+        const settingsKey = this.getLocalStorageKey();
+        const ejsSettingsJson = JSON.stringify(ejs_settings);
+        const coreSpecificJson = JSON.stringify(coreSpecific);
+        const writeSettings = () => {
+            localStorage.setItem("ejs-settings", ejsSettingsJson);
+            localStorage.setItem(settingsKey, coreSpecificJson);
+        };
+        try {
+            writeSettings();
+        } catch (e) {
+            // localStorage 被存档占满时，先清理可重新拉取的大厅列表缓存，避免默不作声地丢失键位设置。
+            try {
+                const removableKeys = [];
+                for (let i = 0; i < localStorage.length; i++) {
+                    const key = localStorage.key(i);
+                    if (key && key.startsWith("litegame_cache_")) {
+                        removableKeys.push(key);
+                    }
+                }
+                for (const key of removableKeys) {
+                    localStorage.removeItem(key);
+                }
+            } catch (cleanupError) {}
+            try {
+                writeSettings();
+            } catch (retryError) {
+                console.warn("Failed to save emulator settings", retryError);
+            }
+        }
     }
     getLegacyLocalStorageKey() {
         let identifier = (this.config.gameId || 1) + "-" + this.getCore(true);
@@ -4375,6 +4404,14 @@ class EmulatorJS {
                     }
                     if (includes) continue;
                     this.cheats.push(cheat);
+                }
+                if (Array.isArray(coreSpecific.gamepadSelection) && Array.isArray(this.gamepadSelection)) {
+                    for (let i = 0; i < this.gamepadSelection.length; i++) {
+                        if (typeof coreSpecific.gamepadSelection[i] === "string") {
+                            this.gamepadSelection[i] = coreSpecific.gamepadSelection[i];
+                        }
+                    }
+                    this.updateGamepadLabels();
                 }
                 const sharedKey = this.getLocalStorageKey();
                 if (coreSpecificEntry && coreSpecificEntry.key !== sharedKey && !localStorage.getItem(sharedKey)) {

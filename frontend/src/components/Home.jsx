@@ -4,14 +4,13 @@ import { Search, Flame, Sparkles, Play, Gamepad2, ChevronRight, ChevronLeft, Loa
 import { useAuth } from '../hooks/useAuth';
 import { CACHE_KEYS, getUserCacheKeys, loadVersionedGameList, loadVersionedList, readCachedJson } from '../utils/listCache';
 import { getMediaUrl } from '../utils/api';
+import { safeSetLocalStorage } from '../utils/safeStorage';
 import { buildFullUrl, isCapacitor, getBaseOrigin } from '../utils/serverConfig';
 import { App } from '@capacitor/app';
 import { StatusBar } from '@capacitor/status-bar';
-import { registerPlugin } from '@capacitor/core';
+import { FullScreen } from '../utils/fullScreenPlugin';
 import MobileFloatingGameMenu from './MobileFloatingGameMenu';
 import { SaveDB } from './profile/SaveDB';
-
-const FullScreen = registerPlugin('FullScreen');
 
 // 👈 核心防御：游戏播放器专用错误边界，防止子组件或通信异常导致整个大厅 React 树卸载白屏
 class GameErrorBoundary extends React.Component {
@@ -977,19 +976,26 @@ export default function Home() {
           const keyMap = keyMapStr ? JSON.parse(keyMapStr) : {};
           let changed = false;
 
+          // 新式键自带 __lg_g<ID>_ 前缀，归属可直接由键名推导，无需写入映射表；
+          // 同时清除历史版本写入的带前缀映射项，避免映射表随存档增长占满 localStorage。
+          Object.keys(keyMap).forEach(key => {
+            if (key.startsWith('__lg_g')) {
+              delete keyMap[key];
+              changed = true;
+            }
+          });
+
           for (let i = 0; i < localStorage.length; i++) {
             const k = localStorage.key(i);
-            if (k && !k.startsWith('litegallery_') && !k.startsWith('litegame_save_') && !ignoreKeys.includes(k)) {
-              const prefixMatch = k.match(/^__lg_g(\d+)_/);
-              const ownerId = prefixMatch ? prefixMatch[1] : gameId;
-              if (keyMap[k] !== ownerId) {
-                keyMap[k] = ownerId;
+            if (k && !k.startsWith('litegallery_') && !k.startsWith('litegame_save_') && !k.startsWith('__lg_g') && !ignoreKeys.includes(k)) {
+              if (keyMap[k] !== gameId) {
+                keyMap[k] = gameId;
                 changed = true;
               }
             }
           }
           if (changed) {
-            localStorage.setItem('litegame_h5_key_map', JSON.stringify(keyMap));
+            safeSetLocalStorage('litegame_h5_key_map', JSON.stringify(keyMap));
             isSaveDirtyRef.current = true;
           }
         } catch (e) { }
@@ -1627,9 +1633,22 @@ export default function Home() {
             const saves = {};
             const keyMapStr = localStorage.getItem('litegame_h5_key_map');
             const keyMap = keyMapStr ? JSON.parse(keyMapStr) : {};
-            // 收集属于该游戏的所有 localStorage 键
+            const seenKeys = new Set();
+            const isolatedPrefix = `__lg_g${gameId}_`;
+            // 收集属于该游戏的旧式无前缀 localStorage 键
             for (const [key, gid] of Object.entries(keyMap)) {
               if (String(gid) === String(gameId)) {
+                const val = localStorage.getItem(key);
+                if (val !== null) {
+                  saves[key] = val;
+                  seenKeys.add(key);
+                }
+              }
+            }
+            // 新式隔离键直接按前缀扫描，不依赖映射表
+            for (let i = 0; i < localStorage.length; i++) {
+              const key = localStorage.key(i);
+              if (key && key.startsWith(isolatedPrefix) && !seenKeys.has(key)) {
                 const val = localStorage.getItem(key);
                 if (val !== null) saves[key] = val;
               }
@@ -1649,15 +1668,15 @@ export default function Home() {
           const keyMap = keyMapStr ? JSON.parse(keyMapStr) : {};
           let mapChanged = false;
           for (const [key, value] of Object.entries(changes)) {
-            try { localStorage.setItem(key, value); } catch (err) {}
+            safeSetLocalStorage(key, value);
             cloudSaveCacheRef.current[key] = value;
-            if (gid && keyMap[key] !== String(gid)) {
+            if (!key.startsWith('__lg_g') && gid && keyMap[key] !== String(gid)) {
               keyMap[key] = String(gid);
               mapChanged = true;
             }
           }
           if (mapChanged) {
-            localStorage.setItem('litegame_h5_key_map', JSON.stringify(keyMap));
+            safeSetLocalStorage('litegame_h5_key_map', JSON.stringify(keyMap));
           }
           isSaveDirtyRef.current = true;
           if (cloudPushTimerRef.current) clearTimeout(cloudPushTimerRef.current);

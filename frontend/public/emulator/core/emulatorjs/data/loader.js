@@ -111,6 +111,7 @@
     config.backgroundBlur = window.EJS_backgroundBlur;
     config.backgroundColor = window.EJS_backgroundColor;
     config.controlScheme = window.EJS_controlScheme;
+    config.settingsKey = window.EJS_settingsKey;
     config.threads = window.EJS_threads;
     config.disableCue = window.EJS_disableCue;
     config.startBtnName = window.EJS_startButtonName;
