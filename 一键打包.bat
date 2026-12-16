@@ -1,6 +1,11 @@
 @echo off
 chcp 65001 >nul
 setlocal enabledelayedexpansion
+cd /d "%~dp0" || exit /b 1
+if not exist lite.game\fnpack.exe (
+    echo [错误] 请将 fnpack.exe 放入 lite.game 目录。
+    exit /b 1
+)
 
 set "MANIFEST_FILE=lite.game\manifest"
 
@@ -16,11 +21,9 @@ set "PLATFORM_INPUT=1"
 set /p PLATFORM_INPUT="请输入 1 或 2 (直接回车默认为 x86): "
 
 set "TARGET_PLATFORM=x86"
-set "PLATFORM_SUFFIX=-x86"
 
 if "!PLATFORM_INPUT!"=="2" (
     set "TARGET_PLATFORM=arm"
-    set "PLATFORM_SUFFIX=-arm"
 )
 
 echo.
@@ -55,6 +58,15 @@ set /p NEW_VERSION="请输入新版本号 (直接回车保持 !CURRENT_VERSION!)
 
 echo.
 echo [信息] 将使用版本号: !NEW_VERSION!
+echo.
+
+echo [1] 完整兼容版（默认，全部核心可切换 WebGL2）
+echo [2] 精简版（保留全部平台，仅 NDS、N64、PS1 可切换 WebGL2）
+set "FPK_MODE=full"
+set "MODE_INPUT=1"
+set /p MODE_INPUT="请选择打包模式 1 或 2: "
+if "!MODE_INPUT!"=="2" set "FPK_MODE=lite"
+echo [信息] 打包模式: !FPK_MODE!
 echo.
 
 REM 更新 manifest 中的版本号
@@ -123,50 +135,19 @@ if %errorlevel% neq 0 (
     goto :Error
 )
 
-echo [信息] 步骤 2.5: 修复文件换行符 (CRLF -> LF)...
-if exist scripts\fix_eol.js (
-    call node scripts\fix_eol.js
-)
-
-:Package
-echo [信息] 步骤 3: 使用 fnpack 打包...
-cd lite.game
-if not exist fnpack.exe (
-    echo [警告] 未找到 fnpack.exe。请将其放入 lite.game 目录。
-    cd ..
-    goto :Success
-)
-
-echo [信息] 找到 fnpack.exe。开始打包...
-fnpack.exe build .
-if %errorlevel% neq 0 (
-    echo [错误] fnpack 打包失败。
-    cd ..
+echo [信息] 步骤 3: 导入开发者证书用于签名...
+lite.game\fnpack.exe cert import -key "%~dp0..\developer.key" -crt "%~dp0..\developer.crt"
+if errorlevel 1 (
+    echo [错误] 开发者证书导入失败，终止打包。
     goto :Error
 )
 
-echo [信息] 移动打包文件到根目录并重命名...
-for %%f in (*.fpk) do (
-    set "ORIGINAL_NAME=%%~nf"
-    move /Y "%%f" "%~dp0!ORIGINAL_NAME!_!NEW_VERSION!!PLATFORM_SUFFIX!.fpk" >nul 2>&1
-    echo [信息] 生成文件: !ORIGINAL_NAME!_!NEW_VERSION!!PLATFORM_SUFFIX!.fpk
-)
-cd ..
-
-:Success
-echo.
-echo ========================================
-echo [成功] 所有任务已完成！
-echo ========================================
-goto :End
+echo [信息] 步骤 4: 使用临时目录打包...
+node scripts\fpk.js !FPK_MODE!
+if errorlevel 1 goto :Error
+echo [成功] 打包完成！
+exit /b 0
 
 :Error
-echo.
-echo ========================================
-echo [错误] 发生错误。请查看上方详细信息。
-echo ========================================
-cd .. 2>nul
-
-:End
-REM pause
-exit /b
+echo [错误] 打包失败，请查看上方详细信息。
+exit /b 1

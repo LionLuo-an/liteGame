@@ -29,6 +29,8 @@ server/public/
 lite.game/app/ui/
 lite.game/app/server/
 lite.game/fnpack.exe
+lite.game/*.bak
+/.fpk-stage-*/
 *.fpk
 
 # ---------- 数据库 / 密钥 / 运行时数据 ----------
@@ -51,9 +53,11 @@ desktop.ini
 *.swp
 .vscode/
 .idea/
-LF)
 
 # ---------- 证书 ----------
 *.pem
 *.key
+# 飞牛应用签名证书（私钥仅保留本机，禁止入库）
+developer.key
+developer.crt
 .workbuddy/

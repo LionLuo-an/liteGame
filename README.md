@@ -12,7 +12,7 @@ lite.game/  fnpack 打包配置（NAS 应用包骨架，非源码）
 Docker/     Docker Compose 部署文件
 ```
 
-前端构建产物由 `scripts/build.js` 同步至 `lite.game/app/ui`，后端编译产物同步至 `lite.game/app/server`，最终由 `fnpack` 打成 `.fpk`。
+前端构建产物由 `scripts/build.js` 同步至 `lite.game/app/ui`，后端编译产物同步至 `lite.game/app/server`。一键打包通过 `scripts/fpk.js` 从 `frontend/dist`、后端二进制和飞牛配置中选取运行文件，在临时目录里调用 `fnpack`。
 
 ## 本地开发
 
@@ -38,6 +38,13 @@ cd server && go build -o server ./cmd/server
 # NAS 应用包（Windows，产物为根目录 *.fpk）
 一键打包.bat
 ```
+
+选择平台和版本后，再选择 FPK 模式。同名包已存在时，脚本自动追加序号。
+
+- **1 完整兼容版（默认）** 保留所有模拟器核心的兼容版和 WebGL2 版。
+- **2 精简版** 生成带 `-lite` 后缀的包。全部游戏平台仍可离线使用，NDS、N64、PS1 保留两种图形模式，其他核心固定使用兼容模式。需要为这些核心手动开启 WebGL2 时，请选 1。
+
+新增前端静态文件或更改模拟器加载方式后，请检查 `scripts/fpk.js` 中的发行清单。运行 `node --test scripts/fpk.test.js` 可对现有构建产物进行两种模式的未签名打包测试，需要 Windows 自带的 `tar.exe` 和 `lite.game/fnpack.exe`。
 
 Docker 部署：
 

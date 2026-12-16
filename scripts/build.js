@@ -35,16 +35,8 @@ try {
         }
     });
 
-    const distDir = path.join(frontendSrcDir, 'dist');
-    if (fs.existsSync(distDir)) copyRecursiveSync(distDir, targetUiDir);
-
-    // 确保 frontend/public/emulator 中的最新离线模拟器页面与静态资源 100% 部署至 targetUiDir 与 dist
-    const emuPublicDir = path.join(frontendSrcDir, 'public/emulator');
-    if (fs.existsSync(emuPublicDir)) {
-        console.log('  -> 正在部署最新前端离线模拟器核心至 ui/emulator ...');
-        copyRecursiveSync(emuPublicDir, path.join(targetUiDir, 'emulator'));
-        copyRecursiveSync(emuPublicDir, path.join(distDir, 'emulator'));
-    }
+    // Vite 已复制 public 并剔除测试页面，不能再用 public 覆盖构建结果。
+    fs.cpSync(path.join(frontendSrcDir, 'dist'), targetUiDir, { recursive: true });
 } catch (e) {
     console.error('前端构建失败:', e.message);
     process.exit(1);
@@ -86,14 +78,3 @@ try {
     process.exit(1);
 }
 
-// 🌟 修复3：彻底删除原有的 fnpack 打包和文件清理逻辑，杜绝双重打包导致的后端丢失！
-
-function copyRecursiveSync(src, dest) {
-    const stats = fs.statSync(src);
-    if (stats.isDirectory()) {
-        if (!fs.existsSync(dest)) fs.mkdirSync(dest, { recursive: true });
-        fs.readdirSync(src).forEach(child => copyRecursiveSync(path.join(src, child), path.join(dest, child)));
-    } else {
-        fs.copyFileSync(src, dest);
-    }
-}

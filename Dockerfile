@@ -25,7 +25,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o server ./cmd/server
 # ==========================================
 FROM ${BASE_IMAGE_PREFIX}library/alpine:latest
 RUN sed -i 's/dl-cdn.alpinelinux.org/mirrors.ustc.edu.cn/g' /etc/apk/repositories \
-    && apk add --no-cache ca-certificates tzdata curl mailcap
+    && apk add --no-cache ca-certificates tzdata curl mailcap 7zip
 
 # 关键配置：工作目录必须设为 /app/server，契合 Go 路由中的 relative static 路径 ../ui
 WORKDIR /app/server
