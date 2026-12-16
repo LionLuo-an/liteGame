@@ -8,6 +8,7 @@ import { useAuth } from '../hooks/useAuth';
 import { request, providers } from './profile/AISettings';
 import Library from './profile/Library';
 import PathPicker from './profile/PathPicker';
+import { showToast } from './Toast';
 
 const types = {'':'纯对话', batch:'批量添加', directory:'目录扫描', archive:'压缩包', file:'游戏文件', games:'游戏库', saves:'我的存档'};
 const prompts = {directory:'分析目录中的游戏类型和重复项，建议如何整理', archive:'检查清单，找出入口文件和可能缺失的资源', file:'分析加载问题，给出一处具体的优化修改', games:'找出疑似重复的游戏和分类问题', saves:'分析备份的大小变化与格式异常'};
@@ -143,7 +144,7 @@ function Workspace({fetchWithAuth}) {
       <button className={pill+'theme-badge flex items-center gap-1'} disabled={busy} onClick={()=>setHistoryOpen(true)}>
         <History size={15}/>历史
       </button>
-      <button className={pill+'theme-btn-active flex items-center gap-1'} disabled={busy} onClick={()=>switchConversation()}>
+      <button className={pill+'theme-btn-active flex items-center gap-1'} disabled={busy} onClick={()=>{switchConversation();showToast.info('已开启新对话');}}>
         <Plus size={15}/>新对话
       </button>
     </header>
