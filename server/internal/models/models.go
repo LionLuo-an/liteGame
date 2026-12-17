@@ -38,6 +38,7 @@ type Game struct {
 	ID          uint    `gorm:"primaryKey;autoIncrement" json:"id"`
 	Name        string  `gorm:"type:text" json:"name"`
 	CoverPath   string  `gorm:"type:text" json:"cover_path"`
+	CoverIsAuto int     `gorm:"default:0" json:"cover_is_auto"` // 1=系统自动生成的文字封面，0=真实封面/无封面
 	MountPath   string  `gorm:"type:text" json:"mount_path"`
 	CategoryID  uint    `json:"category_id"`
 	SortOrder   int     `gorm:"default:0" json:"sort_order"`

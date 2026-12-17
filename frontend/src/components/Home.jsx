@@ -2144,7 +2144,7 @@ export default function Home() {
               <strong className="line-clamp-2">{item.isFolder ? item.title : item.name}</strong>
               <small>{item.isFolder ? '游戏合集' : item.game_type || 'H5'}</small>
               <span><Gamepad2 size={44} />
-                {item.cover_path && <GameCoverImage src={getAuthenticatedUrl(item.cover_path)} alt="" />}
+                {item.cover_path && !item.cover_is_auto && <GameCoverImage src={getAuthenticatedUrl(item.cover_path)} alt="" />}
               </span>
             </button>)}
           </div>

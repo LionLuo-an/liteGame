@@ -61,6 +61,9 @@ func Init() {
 		log.Printf("AutoMigrate warning: %v", err)
 	}
 
+	// 一次性迁移：识别存量自动生成的文字封面（固定 800x450）并打标记
+	migrateCoverIsAuto()
+
 	// 通用游戏接口：分数榜排序索引（降序）。只新增索引，旧表结构不受影响。
 	if err := DB.Exec("CREATE INDEX IF NOT EXISTS idx_game_scores_rank ON game_scores(game_id, mode, score DESC, updated_at ASC)").Error; err != nil {
 		log.Printf("[GameAPI] create score rank index warning: %v", err)

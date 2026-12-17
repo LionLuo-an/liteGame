@@ -387,7 +387,7 @@ const GamesManager = ({ isDark, fetchWithAuth, onBack }) => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [showPathPicker, setShowPathPicker] = useState(false);
   const [deleteModal, setDeleteModal] = useState({ isOpen: false, id: null });
-  const [formData, setFormData] = useState({ name: '', mount_path: '', category_id: '', cover_path: '', sort_order: 0, tag: 'default', is_landscape: 1, is_hidden: 0, game_type: 'H5' });
+  const [formData, setFormData] = useState({ name: '', mount_path: '', category_id: '', cover_path: '', cover_is_auto: 0, sort_order: 0, tag: 'default', is_landscape: 1, is_hidden: 0, game_type: 'H5' });
   const [isEditing, setIsEditing] = useState(false);
   const [editId, setEditId] = useState(null);
 
@@ -735,8 +735,8 @@ const GamesManager = ({ isDark, fetchWithAuth, onBack }) => {
     return found ? found.label : t;
   };
 
-  const openAddModal = () => { setFormData({ name: '', mount_path: '', category_id: '', cover_path: '', sort_order: 0, tag: 'default', is_landscape: 1, is_hidden: 0, game_type: 'H5' }); setIsEditing(false); setEditId(null); setShowAddModal(true); };
-  const openEditModal = (game) => { setFormData({ name: game.name, mount_path: game.mount_path, category_id: game.category_id || '', cover_path: game.cover_path || '', sort_order: game.sort_order || 0, tag: game.tag || 'default', is_landscape: game.is_landscape, is_hidden: game.is_hidden, game_type: normalizeGameType(game.game_type) }); setIsEditing(true); setEditId(game.id); setShowAddModal(true); };
+  const openAddModal = () => { setFormData({ name: '', mount_path: '', category_id: '', cover_path: '', cover_is_auto: 0, sort_order: 0, tag: 'default', is_landscape: 1, is_hidden: 0, game_type: 'H5' }); setIsEditing(false); setEditId(null); setShowAddModal(true); };
+  const openEditModal = (game) => { setFormData({ name: game.name, mount_path: game.mount_path, category_id: game.category_id || '', cover_path: game.cover_path || '', cover_is_auto: game.cover_is_auto || 0, sort_order: game.sort_order || 0, tag: game.tag || 'default', is_landscape: game.is_landscape, is_hidden: game.is_hidden, game_type: normalizeGameType(game.game_type) }); setIsEditing(true); setEditId(game.id); setShowAddModal(true); };
 
   const handleCoverUpload = (e) => {
     const file = e.target.files[0];
@@ -770,7 +770,7 @@ const GamesManager = ({ isDark, fetchWithAuth, onBack }) => {
           if (!compressedBase64 || !compressedBase64.startsWith('data:image/webp')) {
             compressedBase64 = canvas.toDataURL('image/jpeg', 0.82);
           }
-          setFormData(prev => ({ ...prev, cover_path: compressedBase64 }));
+          setFormData(prev => ({ ...prev, cover_path: compressedBase64, cover_is_auto: 0 }));
         };
         img.src = event.target.result;
       };
@@ -787,6 +787,7 @@ const GamesManager = ({ isDark, fetchWithAuth, onBack }) => {
     let finalFormData = { ...formData };
     if (!finalFormData.cover_path) {
       finalFormData.cover_path = generateTextCover(formData.name.trim(), formData.game_type);
+      finalFormData.cover_is_auto = 1;
     }
 
     const res = await fetchWithAuth(isEditing ? `/api/games/${editId}` : '/api/games', {
@@ -807,6 +808,7 @@ const GamesManager = ({ isDark, fetchWithAuth, onBack }) => {
                 ...item.game,
                 name: finalFormData.name,
                 cover_path: finalFormData.cover_path,
+                cover_is_auto: finalFormData.cover_is_auto,
                 category_id: parseInt(finalFormData.category_id) || 0,
                 sort_order: finalFormData.sort_order,
                 tag: finalFormData.tag,
@@ -1121,10 +1123,10 @@ const GamesManager = ({ isDark, fetchWithAuth, onBack }) => {
                 const saveRes = await fetchWithAuth(`/api/games/${game.id}`, {
                   method: 'PUT',
                   headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ ...game, cover_path: textCover })
+                  body: JSON.stringify({ ...game, cover_path: textCover, cover_is_auto: 1 })
                 });
                 if (saveRes.ok) {
-                  updatedGame = { ...game, cover_path: textCover };
+                  updatedGame = { ...game, cover_path: textCover, cover_is_auto: 1 };
                 }
               }
             }

@@ -572,7 +572,7 @@ func buildVisibleGamesQuery(user models.User) (*gorm.DB, bool) {
 }
 
 // Keep large embedded covers inside SQLite for both full and incremental lists.
-const gameListColumns = `id,name,mount_path,category_id,sort_order,is_hidden,is_landscape,tag,hot_time,game_type,created_at,updated_at,
+const gameListColumns = `id,name,cover_is_auto,mount_path,category_id,sort_order,is_hidden,is_landscape,tag,hot_time,game_type,created_at,updated_at,
 CASE WHEN substr(cover_path,1,10)='data:image'
 THEN '/api/games/' || id || '/cover?v=' || CASE WHEN updated_at>0 THEN updated_at ELSE length(CAST(cover_path AS BLOB)) END
 ELSE cover_path END AS cover_path`
@@ -900,6 +900,8 @@ func UpdateGame(c *gin.Context) {
 	// 👈 核心修复 1：拦截前端传回的占位 URL。只有当传来的不是路由路径时，才更新封面，防止真实的 Base64 原图被意外清空！
 	if req.CoverPath != "" && !strings.HasPrefix(req.CoverPath, "/api/games/") {
 		game.CoverPath = req.CoverPath
+		// 封面被真正替换时，同步更新封面来源标记（1=自动文字封面，0=真实封面）
+		game.CoverIsAuto = req.CoverIsAuto
 	}
 
 	// 👈 核心修复 2：仅当用户真正修改了挂载路径时，才更新并校验 MountPath，避免编辑横竖屏、名称、分类等基本属性时被误拦截
@@ -975,8 +977,9 @@ func DeleteGame(c *gin.Context) {
 }
 
 type GameConfig struct {
-	Name      string `json:"name"`
-	CoverPath string `json:"cover_path"`
+	Name        string `json:"name"`
+	CoverPath   string `json:"cover_path"`
+	CoverIsAuto int    `json:"cover_is_auto"`
 	// 👈 彻底移除 MountPath，导入导出都不再包含此字段
 	CategoryID  uint   `json:"category_id"`
 	SortOrder   int    `json:"sort_order"`
@@ -1428,6 +1431,7 @@ func ImportGame(c *gin.Context) {
 		game := models.Game{
 			Name:        configData.Name,
 			CoverPath:   configData.CoverPath,
+			CoverIsAuto: configData.CoverIsAuto,
 			MountPath:   finalMountPath,
 			CategoryID:  0,
 			SortOrder:   configData.SortOrder,
@@ -1496,6 +1500,7 @@ func ExportGame(c *gin.Context) {
 	configData := GameConfig{
 		Name:        game.Name,
 		CoverPath:   game.CoverPath,
+		CoverIsAuto: game.CoverIsAuto,
 		CategoryID:  game.CategoryID,
 		SortOrder:   game.SortOrder,
 		IsHidden:    game.IsHidden,
@@ -1625,6 +1630,7 @@ func BatchExportGames(c *gin.Context) {
 		configData := GameConfig{
 			Name:        game.Name,
 			CoverPath:   game.CoverPath,
+			CoverIsAuto: game.CoverIsAuto,
 			CategoryID:  game.CategoryID,
 			SortOrder:   game.SortOrder,
 			IsHidden:    game.IsHidden,
