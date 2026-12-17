@@ -205,13 +205,15 @@ func (g *Game) recordChange(tx *gorm.DB, action string) error {
 	}).Create(&change).Error
 }
 
+// JSON 字段名沿用 Go 默认大写（Provider/Model/Active），
+// 与 Assistant.jsx / ConversationHistory.jsx 的读取保持一致。
 type AIChannel struct {
-	ID       uint   `gorm:"primaryKey;autoIncrement" json:"id"`
+	ID       uint   `gorm:"primaryKey;autoIncrement"`
 	UserID   uint   `gorm:"index;not null" json:"-"`
-	Provider string `gorm:"index;not null" json:"provider"`
-	Model    string `json:"model"`
+	Provider string `gorm:"index;not null"`
+	Model    string
 	Secret   []byte `json:"-"`
-	Active   bool   `json:"active"`
+	Active   bool
 }
 
 type AIConversation struct {
