@@ -153,9 +153,13 @@ export default function RemotePlayGuest({
       waitForVideo();
       const pc = new RTCPeerConnection({
         iceServers: [
+          { urls: 'stun:stun.miwifi.com:3478' },
+          { urls: 'stun:stun.qq.com:3478' },
+          { urls: 'stun:stun.chat.bilibili.com:3478' },
           { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun.miwifi.com:3478' }
-        ]
+          { urls: 'stun:stun1.l.google.com:19302' }
+        ],
+        iceCandidatePoolSize: 2
       });
       pcRef.current = pc;
       const active = () => !disposed && pcRef.current === pc;
@@ -194,6 +198,7 @@ export default function RemotePlayGuest({
       };
       pc.onconnectionstatechange = () => {
         if (!active()) return;
+        console.log('[RemotePlayGuest] connectionState:', pc.connectionState, 'ice:', pc.iceConnectionState);
         if (pc.connectionState === 'failed') {
           retryVideo();
         } else if (pc.connectionState === 'disconnected') {

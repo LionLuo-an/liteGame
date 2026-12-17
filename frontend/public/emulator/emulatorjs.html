@@ -2196,6 +2196,100 @@
             let session = null;
             let candidates = [];
             const held = new Set();
+            // 自适应画质：按链路可用带宽动态调整码率 / 分辨率 / 帧率
+            let adaptiveTimer = null;
+            let adaptBitrate = 1200000;
+            let adaptFps = 60;
+            let adaptScale = 1;
+            let stableTicks = 0;
+
+            const resetAdaptiveState = () => {
+                adaptBitrate = 1200000;
+                adaptFps = 60;
+                adaptScale = 1;
+                stableTicks = 0;
+            };
+
+            const stopAdaptiveMonitor = () => {
+                if (adaptiveTimer) {
+                    clearInterval(adaptiveTimer);
+                    adaptiveTimer = null;
+                }
+            };
+
+            const applyVideoEncoding = async (peer) => {
+                if (!peer || peer !== pc) return;
+                const sender = peer.getSenders().find(s => s.track && s.track.kind === "video");
+                if (!sender || typeof sender.getParameters !== "function") return;
+                try {
+                    const params = sender.getParameters();
+                    if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
+                    params.degradationPreference = "maintain-framerate";
+                    params.encodings[0].maxBitrate = adaptBitrate;
+                    params.encodings[0].maxFramerate = adaptFps;
+                    params.encodings[0].scaleResolutionDownBy = adaptScale;
+                    await sender.setParameters(params);
+                } catch (e) {
+                    console.warn("[RemotePlay] apply video encoding failed:", e);
+                }
+            };
+
+            const startAdaptiveMonitor = (peer) => {
+                stopAdaptiveMonitor();
+                adaptiveTimer = setInterval(async () => {
+                    if (peer !== pc) {
+                        stopAdaptiveMonitor();
+                        return;
+                    }
+                    try {
+                        const stats = await peer.getStats();
+                        if (peer !== pc) return;
+                        let bandwidthLimited = false;
+                        let availableOutgoing = 0;
+                        let lossRate = 0;
+                        stats.forEach((report) => {
+                            if (report.type === "outbound-rtp" && (report.kind === "video" || report.mediaType === "video")) {
+                                if (report.qualityLimitationReason === "bandwidth") bandwidthLimited = true;
+                            }
+                            if (report.type === "candidate-pair" && report.state === "succeeded" && report.availableOutgoingBitrate) {
+                                availableOutgoing = Math.max(availableOutgoing, report.availableOutgoingBitrate);
+                            }
+                            if (report.type === "remote-inbound-rtp" && (report.kind === "video" || report.mediaType === "video") && typeof report.fractionLost === "number") {
+                                lossRate = Math.max(lossRate, report.fractionLost);
+                            }
+                        });
+                        if (availableOutgoing > 0 && availableOutgoing < adaptBitrate * 1.15) bandwidthLimited = true;
+                        if (lossRate > 0.08) bandwidthLimited = true;
+
+                        if (bandwidthLimited) {
+                            stableTicks = 0;
+                            adaptBitrate = Math.max(240000, Math.round(adaptBitrate * 0.65));
+                            if (adaptBitrate <= 400000) {
+                                if (adaptFps > 30) {
+                                    adaptFps = 30;
+                                } else if (adaptScale < 2) {
+                                    adaptScale = Math.min(2, Math.round(adaptScale * 1.25 * 100) / 100);
+                                }
+                            }
+                            await applyVideoEncoding(peer);
+                        } else {
+                            stableTicks++;
+                            if (stableTicks >= 3 && (adaptBitrate < 1600000 || adaptScale > 1 || adaptFps < 60)) {
+                                stableTicks = 0;
+                                if (adaptScale > 1) {
+                                    adaptScale = Math.max(1, Math.round(adaptScale / 1.25 * 100) / 100);
+                                } else if (adaptFps < 60) {
+                                    adaptFps = 60;
+                                } else {
+                                    adaptBitrate = Math.min(1600000, Math.round(adaptBitrate * 1.15));
+                                }
+                                await applyVideoEncoding(peer);
+                            }
+                        }
+                    } catch (e) {}
+                }, 2000);
+            };
+
             const releaseInputs = () => {
                 for (const index of held) applyRemoteInput({ index, value: 0 });
                 held.clear();
@@ -2203,6 +2297,8 @@
 
             const closePeer = () => {
                 releaseInputs();
+                stopAdaptiveMonitor();
+                resetAdaptiveState();
                 session = null;
                 candidates = [];
                 if (pc) {
@@ -2227,15 +2323,25 @@
                 try {
                     const peer = pc = new RTCPeerConnection({
                         iceServers: [
+                            { urls: "stun:stun.miwifi.com:3478" },
+                            { urls: "stun:stun.qq.com:3478" },
+                            { urls: "stun:stun.chat.bilibili.com:3478" },
                             { urls: "stun:stun.l.google.com:19302" },
-                            { urls: "stun:stun.miwifi.com:3478" }
-                        ]
+                            { urls: "stun:stun1.l.google.com:19302" }
+                        ],
+                        iceCandidatePoolSize: 2
                     });
+                    peer.onconnectionstatechange = () => {
+                        if (peer !== pc) return;
+                        console.log("[RemotePlay] host connectionState:", peer.connectionState);
+                    };
                     capture = canvas.captureStream(60);
                     const video = capture.getVideoTracks()[0];
                     if (!video) throw new Error("Missing canvas track");
+                    try { video.contentHint = "motion"; } catch (e) {}
                     const media = new MediaStream([video, ...(window.__lgAudioStream?.getAudioTracks() || [])]);
                     media.getTracks().forEach(track => peer.addTrack(track, media));
+                    await applyVideoEncoding(peer);
 
                     const dc = peer.createDataChannel("input", { ordered: true });
                     dc.onmessage = (ev) => {
@@ -2254,9 +2360,12 @@
                     if (peer !== pc) return;
                     await peer.setLocalDescription(offer);
                     if (peer !== pc) return;
+                    await applyVideoEncoding(peer);
+                    if (peer !== pc) return;
                     socket.emit("data-message", {
                         rtc: { type: "offer", session: id, sdp: peer.localDescription }
                     });
+                    startAdaptiveMonitor(peer);
                 } catch (err) {
                     if (id !== session) return;
                     closePeer();
