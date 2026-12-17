@@ -426,10 +426,11 @@ export default function Chatroom() {
               />
               <button 
                 type="submit"
+                aria-label="发送"
                 disabled={!input.trim()}
-                className="absolute right-2 top-2 p-2.5 rounded-xl theme-btn-active text-white disabled:opacity-50 active:scale-90 transition-all shadow-lg"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-3 theme-btn-active disabled:opacity-30"
               >
-                <Send size={20} strokeWidth={2.5} />
+                <Send size={18} />
               </button>
             </form>
           </div>
