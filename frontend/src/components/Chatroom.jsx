@@ -6,6 +6,9 @@ import { getMediaUrl } from '../utils/api';
 import { buildWsUrl } from '../utils/serverConfig';
 import NetplayLobby from './NetplayLobby';
 
+// 暂时隐藏社区-大厅（联机大厅）入口；恢复时改回 true 即可
+const SHOW_COMMUNITY_LOBBY = false;
+
 // --- 排行榜子组件 ---
 const RankingView = ({ fetchWithAuth }) => {
   const [subTab, setSubTab] = useState('time'); // 'time' | 'hot'
@@ -314,14 +317,16 @@ export default function Chatroom() {
           >
             <MessageSquare size={14} /> 聊天
           </button>
-          <button 
-            onClick={() => setViewMode('lobby')}
-            className={`flex-1 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all duration-300 flex items-center justify-center gap-2 ${
-              viewMode === 'lobby' ? 'theme-btn-active shadow-sm' : 'text-gray-500 dark:text-gray-400 hover:text-[var(--theme-accent)]'
-            }`}
-          >
-            <Gamepad2 size={14} /> 大厅
-          </button>
+          {SHOW_COMMUNITY_LOBBY && (
+            <button 
+              onClick={() => setViewMode('lobby')}
+              className={`flex-1 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all duration-300 flex items-center justify-center gap-2 ${
+                viewMode === 'lobby' ? 'theme-btn-active shadow-sm' : 'text-gray-500 dark:text-gray-400 hover:text-[var(--theme-accent)]'
+              }`}
+            >
+              <Gamepad2 size={14} /> 大厅
+            </button>
+          )}
           <button 
             onClick={() => setViewMode('rank')}
             className={`flex-1 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all duration-300 flex items-center justify-center gap-2 ${
@@ -333,7 +338,7 @@ export default function Chatroom() {
         </div>
       </header>
 
-      {viewMode === 'lobby' ? (
+      {SHOW_COMMUNITY_LOBBY && viewMode === 'lobby' ? (
         <NetplayLobby isDark={isDark} fetchWithAuth={fetchWithAuth} user={user} />
       ) : viewMode === 'chat' ? (
         <>
