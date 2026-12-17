@@ -94,31 +94,43 @@ func GetGameCapabilities(c *gin.Context) {
 		manifest.Features = &gameDeclaredFeatures{}
 	}
 
-	server := gin.H{
-		"protocolVersion": 1,
-		"account":         true,
-		"save":            true,
-		"rank":            true,
-		"online":          true,
-		"netplay":         true,
-		"wsGame":          true,
+	serverCaps := struct {
+		ProtocolVersion int  `json:"protocolVersion"`
+		Account         bool `json:"account"`
+		Save            bool `json:"save"`
+		Rank            bool `json:"rank"`
+		Online          bool `json:"online"`
+		Netplay         bool `json:"netplay"`
+		WsGame          bool `json:"wsGame"`
+	}{
+		ProtocolVersion: 1,
+		Account:         true,
+		Save:            true,
+		Rank:            true,
+		Online:          true,
+		Netplay:         true,
+		WsGame:          true,
 	}
 
+	// effective = declared ∩ server：后端实际具备的能力才对游戏开放。
 	effectiveMode := "standalone"
 	effective := gameDeclaredFeatures{}
 	if manifest.Mode != "standalone" {
-		effective = *manifest.Features
+		effective = gameDeclaredFeatures{
+			Netplay: manifest.Features.Netplay && serverCaps.Netplay && serverCaps.WsGame,
+			Online:  manifest.Features.Online && serverCaps.Online,
+			Rank:    manifest.Features.Rank && serverCaps.Rank,
+			Save:    manifest.Features.Save && serverCaps.Save,
+		}
 		if effective.Netplay {
 			effectiveMode = manifest.Mode
-		} else {
-			effectiveMode = "standalone"
 		}
 	}
 
 	c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{
 		"gameId":    gameID,
 		"declared":  gin.H{"mode": manifest.Mode, "features": manifest.Features},
-		"server":    server,
+		"server":    serverCaps,
 		"effective": gin.H{"mode": effectiveMode, "features": effective},
 	}})
 }
