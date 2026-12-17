@@ -99,7 +99,7 @@ func TestGameWSRoomIsolationBattleAndDisband(t *testing.T) {
 
 	// battle 转发：只在同房间内，发送者收不到
 	gameHub.mu.RLock()
-	gameHub.relayBattleLocked(a, json.RawMessage(`{"frame":1}`))
+	gameHub.relayBattleLocked(a, json.RawMessage(`{"frame":1}`), nil)
 	gameHub.mu.RUnlock()
 	bm := drainTestMessages(b)
 	if len(bm) != 1 || bm[0]["type"] != "battle" {
@@ -175,16 +175,16 @@ func TestGameWSMatchmakingScopedByGame(t *testing.T) {
 
 	// game20 的 x 先入队，不应与 game10 的用户配对
 	gameHub.mu.Lock()
-	_, e1, _ := gameHub.matchJoinLocked(x, "pvp")
+	_, e1, _ := gameHub.matchJoinLocked(x, "pvp", 0)
 	gameHub.mu.Unlock()
 	if e1 != "" {
 		t.Fatalf("x match join: %s", e1)
 	}
 	gameHub.mu.Lock()
-	_, e2, _ := gameHub.matchJoinLocked(a, "pvp")
+	_, e2, _ := gameHub.matchJoinLocked(a, "pvp", 0)
 	gameHub.mu.Unlock()
 	gameHub.mu.Lock()
-	_, e3, _ := gameHub.matchJoinLocked(b, "pvp")
+	_, e3, _ := gameHub.matchJoinLocked(b, "pvp", 0)
 	gameHub.mu.Unlock()
 	if e2 != "" || e3 != "" {
 		t.Fatalf("match join failed: %s %s", e2, e3)
@@ -212,7 +212,7 @@ func TestGameWSMatchmakingScopedByGame(t *testing.T) {
 
 	// c 入队：同游戏队列已空，不应被配对
 	gameHub.mu.Lock()
-	_, e4, _ := gameHub.matchJoinLocked(c, "pvp")
+	_, e4, _ := gameHub.matchJoinLocked(c, "pvp", 0)
 	gameHub.mu.Unlock()
 	if e4 != "" || c.roomCode != "" {
 		t.Fatalf("c should stay queued; err=%s room=%q", e4, c.roomCode)
@@ -227,6 +227,180 @@ func TestGameWSMatchmakingScopedByGame(t *testing.T) {
 	gameHub.mu.Unlock()
 	if c.inMatch {
 		t.Fatal("c should not be in match after cancel")
+	}
+}
+
+func TestGameWSBattleDirectedSend(t *testing.T) {
+	setupGameTestEnv(t)
+	a := newTestGameConn(10, 1, "Alice") // 房主
+	b := newTestGameConn(10, 2, "Bob")
+	c := newTestGameConn(10, 3, "Carol")
+	for _, conn := range []*gameConn{a, b, c} {
+		gameHub.addConn(conn)
+	}
+	for _, conn := range []*gameConn{a, b, c} {
+		drainTestMessages(conn)
+	}
+
+	// a 建 3 人房，b/c 加入
+	gameHub.mu.Lock()
+	created, ec, em := gameHub.createRoomLocked(a, gameCreateRoomReq{Mode: "doudizhu", MaxPlayers: 3})
+	gameHub.mu.Unlock()
+	if ec != "" {
+		t.Fatalf("createRoom: %s %s", ec, em)
+	}
+	code := created["code"].(string)
+	for _, conn := range []*gameConn{b, c} {
+		gameHub.mu.Lock()
+		_, ec, em = gameHub.joinRoomLocked(conn, gameJoinRoomReq{Code: code})
+		gameHub.mu.Unlock()
+		if ec != "" {
+			t.Fatalf("joinRoom: %s %s", ec, em)
+		}
+	}
+	drainTestMessages(a)
+	drainTestMessages(b)
+	drainTestMessages(c)
+
+	// 定向发牌：房主只发给 b，c 不该收到，发送者自己也收不到
+	gameHub.mu.RLock()
+	gameHub.relayBattleLocked(a, json.RawMessage(`{"m":"deal","cards":[1,2,3]}`), []uint{2})
+	gameHub.mu.RUnlock()
+	bm := drainTestMessages(b)
+	if len(bm) != 1 || bm[0]["type"] != "battle" {
+		t.Fatalf("directed battle to b failed: %v", bm)
+	}
+	bd := bm[0]["data"].(map[string]interface{})
+	if bd["from"].(float64) != 1 {
+		t.Fatalf("directed battle from wrong: %v", bd)
+	}
+	if payload := bd["payload"].(map[string]interface{}); payload["m"] != "deal" {
+		t.Fatalf("directed payload wrong: %v", bd)
+	}
+	if msgs := drainTestMessages(c); len(msgs) != 0 {
+		t.Fatalf("c must not receive directed battle: %v", msgs)
+	}
+	if msgs := drainTestMessages(a); len(msgs) != 0 {
+		t.Fatalf("sender must not receive own battle: %v", msgs)
+	}
+
+	// to 含非房内成员 + 重复 + 发送者本人 → 只投递合法目标一次
+	gameHub.mu.RLock()
+	gameHub.relayBattleLocked(a, json.RawMessage(`{"m":"play"}`), []uint{2, 2, 999, 1})
+	gameHub.mu.RUnlock()
+	if msgs := drainTestMessages(b); len(msgs) != 1 {
+		t.Fatalf("dedup/ignore invalid targets failed, want 1, got %v", msgs)
+	}
+	if msgs := drainTestMessages(c); len(msgs) != 0 {
+		t.Fatalf("c should still get nothing: %v", msgs)
+	}
+
+	// to 为空 → 广播给房内其他所有人（旧行为）
+	gameHub.mu.RLock()
+	gameHub.relayBattleLocked(a, json.RawMessage(`{"m":"broadcast"}`), nil)
+	gameHub.mu.RUnlock()
+	if msgs := drainTestMessages(b); len(msgs) != 1 {
+		t.Fatalf("broadcast to b failed: %v", msgs)
+	}
+	if msgs := drainTestMessages(c); len(msgs) != 1 {
+		t.Fatalf("broadcast to c failed: %v", msgs)
+	}
+	if msgs := drainTestMessages(a); len(msgs) != 0 {
+		t.Fatalf("broadcast should exclude sender: %v", msgs)
+	}
+}
+
+func TestGameWSMatchmakingThreePlayers(t *testing.T) {
+	setupGameTestEnv(t)
+	a := newTestGameConn(10, 1, "Alice")
+	b := newTestGameConn(10, 2, "Bob")
+	c := newTestGameConn(10, 3, "Carol")
+	x := newTestGameConn(10, 4, "Dave")
+	for _, conn := range []*gameConn{a, b, c, x} {
+		gameHub.addConn(conn)
+		drainTestMessages(conn)
+	}
+
+	// 3 人局：前两人入队不成房
+	gameHub.mu.Lock()
+	_, e1, _ := gameHub.matchJoinLocked(a, "doudizhu", 3)
+	gameHub.mu.Unlock()
+	if e1 != "" {
+		t.Fatalf("a join: %s", e1)
+	}
+	gameHub.mu.Lock()
+	_, e2, _ := gameHub.matchJoinLocked(b, "doudizhu", 3)
+	gameHub.mu.Unlock()
+	if e2 != "" {
+		t.Fatalf("b join: %s", e2)
+	}
+	if len(gameHub.rooms[10]) != 0 {
+		t.Fatalf("2 of 3 should not form a room yet")
+	}
+	if msgs := drainTestMessages(a); hasTestMsgType(msgs, "matched") {
+		t.Fatalf("a should not be matched yet: %v", msgs)
+	}
+
+	// 第 3 人入队 → 成房，3 人拿到 matched，第 4 人仍排队
+	gameHub.mu.Lock()
+	_, e3, _ := gameHub.matchJoinLocked(c, "doudizhu", 3)
+	gameHub.mu.Unlock()
+	if e3 != "" {
+		t.Fatalf("c join: %s", e3)
+	}
+	rooms := gameHub.rooms[10]
+	if len(rooms) != 1 {
+		t.Fatalf("should form 1 room, got %d", len(rooms))
+	}
+	var room *gameRoom
+	for _, r := range rooms {
+		room = r
+	}
+	if room.MaxPlayers != 3 || len(room.Players) != 3 {
+		t.Fatalf("room should be 3 players: max=%d actual=%d", room.MaxPlayers, len(room.Players))
+	}
+	for _, conn := range []*gameConn{a, b, c} {
+		if msgs := drainTestMessages(conn); !hasTestMsgType(msgs, "matched") {
+			t.Fatalf("player %d should get matched: %v", conn.userID, msgs)
+		}
+		if conn.roomCode != room.Code {
+			t.Fatalf("player %d roomCode wrong: %q", conn.userID, conn.roomCode)
+		}
+	}
+
+	// 第 4 人入队：3 人队列空，不应被拉进已有房间
+	gameHub.mu.Lock()
+	_, e4, _ := gameHub.matchJoinLocked(x, "doudizhu", 3)
+	gameHub.mu.Unlock()
+	if e4 != "" || x.roomCode != "" {
+		t.Fatalf("d should stay queued; err=%s room=%q", e4, x.roomCode)
+	}
+	if msgs := drainTestMessages(x); hasTestMsgType(msgs, "matched") {
+		t.Fatalf("d should not be matched: %v", msgs)
+	}
+
+	// 2 人局默认键独立于 3 人键：新玩家按 2 人入队应正常 2 人成房
+	y := newTestGameConn(10, 5, "Eve")
+	gameHub.addConn(y)
+	drainTestMessages(y)
+	gameHub.mu.Lock()
+	_, e5, _ := gameHub.matchJoinLocked(y, "doudizhu", 0)
+	gameHub.mu.Unlock()
+	if e5 != "" {
+		t.Fatalf("y join: %s", e5)
+	}
+	gameHub.mu.Lock()
+	_, e6, _ := gameHub.matchJoinLocked(x, "doudizhu", 3)
+	gameHub.mu.Unlock()
+	if e6 != "" {
+		t.Fatalf("d rejoin: %s", e6)
+	}
+	gameHub.mu.RLock()
+	q2 := gameHub.matchQueues[10][matchQueueKey("doudizhu", 2)]
+	q3 := gameHub.matchQueues[10][matchQueueKey("doudizhu", 3)]
+	gameHub.mu.RUnlock()
+	if len(q2) != 1 || len(q3) != 1 {
+		t.Fatalf("2p and 3p queues should be separate: q2=%d q3=%d", len(q2), len(q3))
 	}
 }
 

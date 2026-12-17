@@ -41,6 +41,7 @@ var gameWSUpgrader = websocket.Upgrader{
 type gameWSMessage struct {
 	Type string          `json:"type"`
 	ID   *int64          `json:"id,omitempty"`
+	To   []uint          `json:"to,omitempty"`
 	Data json.RawMessage `json:"data,omitempty"`
 }
 
@@ -57,7 +58,8 @@ type gameJoinRoomReq struct {
 }
 
 type gameMatchJoinReq struct {
-	Mode string `json:"mode"`
+	Mode    string `json:"mode"`
+	Players int    `json:"players"`
 }
 
 type gameReadyReq struct {
@@ -469,7 +471,10 @@ func (h *gameHubState) setReadyLocked(c *gameConn, ready bool) {
 	h.broadcastRoomLocked(room)
 }
 
-func (h *gameHubState) relayBattleLocked(c *gameConn, payload json.RawMessage) {
+// relayBattleLocked 房间内转发战斗消息。
+// to 为空 = 广播给房内其他所有人（旧行为，兼容现有游戏）；
+// to 非空 = 只发给这些 userId，且必须是同房间成员、排除发送者、去重。
+func (h *gameHubState) relayBattleLocked(c *gameConn, payload json.RawMessage, to []uint) {
 	if c.roomCode == "" || len(payload) == 0 {
 		return
 	}
@@ -481,11 +486,24 @@ func (h *gameHubState) relayBattleLocked(c *gameConn, payload json.RawMessage) {
 		"type": "battle",
 		"data": gin.H{"from": c.userID, "payload": payload},
 	}
-	for _, p := range room.Players {
-		if p == c {
+	if len(to) == 0 {
+		for _, p := range room.Players {
+			if p == c {
+				continue
+			}
+			p.sendJSON(msg)
+		}
+		return
+	}
+	seen := make(map[uint]bool, len(to))
+	for _, uid := range to {
+		if uid == c.userID || seen[uid] {
 			continue
 		}
-		p.sendJSON(msg)
+		seen[uid] = true
+		if p := room.Players[uid]; p != nil {
+			p.sendJSON(msg)
+		}
 	}
 }
 
@@ -515,37 +533,59 @@ func (h *gameHubState) removeFromMatchQueueLocked(c *gameConn) {
 	}
 }
 
-func (h *gameHubState) pairRoomLocked(a, b *gameConn, mode string) {
-	if h.rooms[a.gameID] == nil {
-		h.rooms[a.gameID] = make(map[string]*gameRoom)
+// matchQueueKey 默认 2 人仍用 mode 原键（兼容旧队列与测试）；多人用 mode#N。
+// '#' 不属于合法 mode 字符（validGameMode 只允许小写字母/数字/_/-），不会碰撞。
+func matchQueueKey(mode string, players int) string {
+	if players <= 2 {
+		return mode
 	}
-	code, ok := generateGameRoomCode(h.rooms[a.gameID])
+	return mode + "#" + strconv.Itoa(players)
+}
+
+// pairRoomLocked 把 conns 里的玩家凑成一间房，MaxPlayers = len(conns)。
+func (h *gameHubState) pairRoomLocked(conns []*gameConn, mode, queueKey string) {
+	if len(conns) == 0 {
+		return
+	}
+	gameID := conns[0].gameID
+	if h.rooms[gameID] == nil {
+		h.rooms[gameID] = make(map[string]*gameRoom)
+	}
+	code, ok := generateGameRoomCode(h.rooms[gameID])
 	if !ok {
-		a.inMatch, b.inMatch = true, true
-		if h.matchQueues[a.gameID] == nil {
-			h.matchQueues[a.gameID] = make(map[string][]*gameConn)
+		for _, c := range conns {
+			c.inMatch = true
 		}
-		h.matchQueues[a.gameID][mode] = append(h.matchQueues[a.gameID][mode], a, b)
+		if h.matchQueues[gameID] == nil {
+			h.matchQueues[gameID] = make(map[string][]*gameConn)
+		}
+		h.matchQueues[gameID][queueKey] = append(h.matchQueues[gameID][queueKey], conns...)
 		return
 	}
 	room := &gameRoom{
-		Code: code, GameID: a.gameID, Mode: mode, MaxPlayers: 2, HostID: a.userID,
+		Code: code, GameID: gameID, Mode: mode, MaxPlayers: len(conns), HostID: conns[0].userID,
 		State: "waiting", Meta: json.RawMessage("{}"),
-		Players:     map[uint]*gameConn{a.userID: a, b.userID: b},
-		PlayerOrder: []uint{a.userID, b.userID},
+		Players:     make(map[uint]*gameConn, len(conns)),
+		PlayerOrder: make([]uint, 0, len(conns)),
 		CreatedAt:   time.Now().UnixMilli(),
 	}
-	h.rooms[a.gameID][code] = room
-	a.roomCode, b.roomCode = code, code
-	a.ready, b.ready = false, false
+	for _, c := range conns {
+		room.Players[c.userID] = c
+		room.PlayerOrder = append(room.PlayerOrder, c.userID)
+	}
+	h.rooms[gameID][code] = room
 	view := gameRoomView(room)
 	matched := map[string]interface{}{"type": "matched", "data": view}
-	a.sendJSON(matched)
-	b.sendJSON(matched)
+	for _, c := range conns {
+		c.roomCode = code
+		c.ready = false
+		c.inMatch = false
+		c.sendJSON(matched)
+	}
 	h.broadcastRoomLocked(room)
 }
 
-func (h *gameHubState) matchJoinLocked(c *gameConn, mode string) (gin.H, string, string) {
+func (h *gameHubState) matchJoinLocked(c *gameConn, mode string, players int) (gin.H, string, string) {
 	mode = strings.TrimSpace(mode)
 	if mode == "" {
 		mode = "default"
@@ -553,6 +593,13 @@ func (h *gameHubState) matchJoinLocked(c *gameConn, mode string) (gin.H, string,
 	if !validGameMode(mode) {
 		return nil, "INVALID_PARAM", "invalid mode"
 	}
+	if players <= 0 {
+		players = 2
+	}
+	if players < 2 || players > gameRoomMaxPlayers {
+		players = 2
+	}
+	queueKey := matchQueueKey(mode, players)
 	if c.roomCode != "" {
 		if h.findRoomLocked(c.gameID, c.roomCode) != nil {
 			return nil, "ALREADY_IN_ROOM", "already in a room"
@@ -565,40 +612,45 @@ func (h *gameHubState) matchJoinLocked(c *gameConn, mode string) (gin.H, string,
 	if h.matchQueues[c.gameID] == nil {
 		h.matchQueues[c.gameID] = make(map[string][]*gameConn)
 	}
-	if h.matchQueues[c.gameID][mode] == nil {
-		h.matchQueues[c.gameID][mode] = make([]*gameConn, 0, 2)
+	if h.matchQueues[c.gameID][queueKey] == nil {
+		h.matchQueues[c.gameID][queueKey] = make([]*gameConn, 0, players)
 	}
-	h.matchQueues[c.gameID][mode] = append(h.matchQueues[c.gameID][mode], c)
+	h.matchQueues[c.gameID][queueKey] = append(h.matchQueues[c.gameID][queueKey], c)
 	c.inMatch = true
 
+	// 凑齐 players 个不同用户就成房；不足则留在队列等待。
 	for attempts := 0; attempts < 8; attempts++ {
-		q := h.matchQueues[c.gameID][mode]
-		aIdx, bIdx := -1, -1
+		q := h.matchQueues[c.gameID][queueKey]
+		picked := make([]*gameConn, 0, players)
+		seenUser := make(map[uint]bool, players)
+		pickedIdx := make([]int, 0, players)
 		for i := 0; i < len(q); i++ {
-			if q[i] == nil || q[i].isDone() {
+			if q[i] == nil || q[i].isDone() || seenUser[q[i].userID] {
 				continue
 			}
-			if aIdx == -1 {
-				aIdx = i
-				continue
-			}
-			if q[i].userID != q[aIdx].userID {
-				bIdx = i
+			seenUser[q[i].userID] = true
+			picked = append(picked, q[i])
+			pickedIdx = append(pickedIdx, i)
+			if len(picked) == players {
 				break
 			}
 		}
-		if aIdx == -1 || bIdx == -1 {
+		if len(picked) < players {
 			break
 		}
-		a, b := q[aIdx], q[bIdx]
-		q = append(q[:bIdx], q[bIdx+1:]...)
-		q = append(q[:aIdx], q[aIdx+1:]...)
-		h.matchQueues[c.gameID][mode] = q
-		a.inMatch, b.inMatch = false, false
-		h.pairRoomLocked(a, b, mode)
+		// 从队列移除被选中的下标（从大到小删，避免位移错乱）。
+		for i := len(pickedIdx) - 1; i >= 0; i-- {
+			idx := pickedIdx[i]
+			q = append(q[:idx], q[idx+1:]...)
+		}
+		h.matchQueues[c.gameID][queueKey] = q
+		for _, p := range picked {
+			p.inMatch = false
+		}
+		h.pairRoomLocked(picked, mode, queueKey)
 	}
-	if len(h.matchQueues[c.gameID][mode]) == 0 {
-		delete(h.matchQueues[c.gameID], mode)
+	if len(h.matchQueues[c.gameID][queueKey]) == 0 {
+		delete(h.matchQueues[c.gameID], queueKey)
 		if len(h.matchQueues[c.gameID]) == 0 {
 			delete(h.matchQueues, c.gameID)
 		}
@@ -681,7 +733,7 @@ func handleGameWSMessage(client *gameConn, msg gameWSMessage) {
 			return
 		}
 		gameHub.mu.Lock()
-		data, code, message := gameHub.matchJoinLocked(client, req.Mode)
+		data, code, message := gameHub.matchJoinLocked(client, req.Mode, req.Players)
 		gameHub.mu.Unlock()
 		if code != "" {
 			sendGameAck(client, msg.ID, false, nil, code, message)
@@ -710,7 +762,7 @@ func handleGameWSMessage(client *gameConn, msg gameWSMessage) {
 
 	case "battle.send":
 		gameHub.mu.RLock()
-		gameHub.relayBattleLocked(client, msg.Data)
+		gameHub.relayBattleLocked(client, msg.Data, msg.To)
 		gameHub.mu.RUnlock()
 
 	default:
