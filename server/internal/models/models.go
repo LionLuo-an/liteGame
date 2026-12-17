@@ -124,6 +124,29 @@ type GameChangeState struct {
 	ChangedAt int64  `gorm:"index" json:"changed_at"`
 }
 
+// GameScore 通用游戏分数（按 gameId + mode + user 隔离，每人每模式只保留最高分）
+type GameScore struct {
+	ID        uint    `gorm:"primaryKey;autoIncrement" json:"id"`
+	GameID    uint    `gorm:"not null;uniqueIndex:idx_game_scores_user,priority:1" json:"game_id"`
+	UserID    uint    `gorm:"not null;uniqueIndex:idx_game_scores_user,priority:3" json:"user_id"`
+	Mode      string  `gorm:"type:text;not null;default:'default';uniqueIndex:idx_game_scores_user,priority:2" json:"mode"`
+	Score     float64 `gorm:"not null" json:"score"`
+	Extra     string  `gorm:"type:text;default:'{}'" json:"extra"`
+	CreatedAt int64   `json:"created_at"`
+	UpdatedAt int64   `json:"updated_at"`
+}
+
+// GameSave 通用云存档（按 user + game + slot 隔离，revision 乐观锁）
+type GameSave struct {
+	UserID        uint   `gorm:"primaryKey"`
+	GameID        uint   `gorm:"primaryKey;index:idx_game_saves_game,priority:1"`
+	Slot          string `gorm:"primaryKey;type:text;default:'default'"`
+	DataJSON      string `gorm:"type:text;not null"`
+	SchemaVersion int    `gorm:"default:1"`
+	Revision      int64  `gorm:"default:1"`
+	UpdatedAt     int64  `gorm:"index:idx_game_saves_game,priority:2"`
+}
+
 func (g *Game) BeforeCreate(tx *gorm.DB) error {
 	now := time.Now().UnixMilli()
 	if g.CreatedAt == 0 {

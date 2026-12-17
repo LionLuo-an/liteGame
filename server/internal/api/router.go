@@ -84,6 +84,7 @@ func SetupRouter(r *gin.Engine) {
 	// WebSocket Chat & Netplay Routes
 	r.GET("/ws/chat", handlers.WsChat)
 	r.GET("/ws/netplay", handlers.WsNetplay)
+	r.GET("/ws/game", handlers.WsGame)
 
 	// Protected routes
 	api := r.Group("/api")
@@ -93,6 +94,13 @@ func SetupRouter(r *gin.Engine) {
 		api.POST("/netplay/rooms/:id/verify", handlers.VerifyNetplayRoomPassword)
 		api.GET("/leaderboard/playtime", handlers.GetPlayTimeLeaderboard)
 		api.GET("/leaderboard/hotgames", handlers.GetHotGamesLeaderboard)
+
+		// 通用游戏接口（按 gameId 隔离；仅新增，不影响现有路由/数据）
+		api.POST("/game/:id/score", handlers.SubmitGameScore)
+		api.GET("/game/:id/rank", handlers.GetGameRank)
+		api.GET("/game/:id/online", handlers.GetGameOnline)
+		api.GET("/game/:id/save", handlers.GetGameSave)
+		api.PUT("/game/:id/save", handlers.PutGameSave)
 
 		// Games
 		api.GET("/games", handlers.ListGames)

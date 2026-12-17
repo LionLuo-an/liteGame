@@ -54,9 +54,16 @@ func Init() {
 		&models.UserSaveBackup{},
 		&models.SubGameStat{},
 		&models.GameChangeState{},
+		&models.GameScore{},
+		&models.GameSave{},
 	)
 	if err != nil {
 		log.Printf("AutoMigrate warning: %v", err)
+	}
+
+	// 通用游戏接口：分数榜排序索引（降序）。只新增索引，旧表结构不受影响。
+	if err := DB.Exec("CREATE INDEX IF NOT EXISTS idx_game_scores_rank ON game_scores(game_id, mode, score DESC, updated_at ASC)").Error; err != nil {
+		log.Printf("[GameAPI] create score rank index warning: %v", err)
 	}
 
 	// 自动数据迁移：针对旧版本升级上来的数据库，为 game_type 为空、NULL、'web'、'html5' 的记录自动补全更新为 'H5'
