@@ -16,7 +16,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 	"io"
 	"lite-game-go/internal/config"
 	"lite-game-go/internal/database"
@@ -67,53 +66,125 @@ func activeChannel(c *gin.Context) (models.AIChannel, string, error) {
 
 func AISettings(c *gin.Context) {
 	id := c.GetUint("assistantID")
+
+	// GET：返回全部配置（含 id，不含密钥）
 	if c.Request.Method == "GET" {
 		var list []models.AIChannel
-		if database.DB.Select("provider, model, active").Where("user_id=?", id).Find(&list).Error != nil {
+		if database.DB.Select("id, provider, model, active").Where("user_id=?", id).Order("provider, id").Find(&list).Error != nil {
 			c.JSON(500, gin.H{"error": "配置读取失败"})
 			return
 		}
 		c.JSON(200, list)
 		return
 	}
-	var r struct{ Provider, Model, Key string }
+
+	var r struct {
+		ID       uint   `json:"id"`
+		Provider string `json:"provider"`
+		Model    string `json:"model"`
+		Key      string `json:"key"`
+		Active   *bool  `json:"active"`
+	}
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 8192)
-	if c.ShouldBindJSON(&r) != nil || channels[r.Provider] == "" {
-		c.JSON(400, gin.H{"error": "渠道无效"})
+	if c.ShouldBindJSON(&r) != nil {
+		c.JSON(400, gin.H{"error": "请求无效"})
 		return
 	}
-	a := models.AIChannel{UserID: id, Provider: r.Provider, Model: strings.TrimSpace(r.Model), Active: true}
+
+	// DELETE：按 id 删除；兼容旧客户端仅传 provider 时删除该渠道全部配置
 	if c.Request.Method == "DELETE" {
-		if database.DB.Where("user_id=? AND provider=?", id, r.Provider).Delete(&models.AIChannel{}).Error != nil {
+		q := database.DB.Where("user_id=?", id)
+		if r.ID > 0 {
+			q = q.Where("id=?", r.ID)
+		} else if channels[r.Provider] != "" {
+			q = q.Where("provider=?", r.Provider)
+		} else {
+			c.JSON(400, gin.H{"error": "渠道无效"})
+			return
+		}
+		if err := q.Delete(&models.AIChannel{}).Error; err != nil {
 			c.JSON(500, gin.H{"error": "删除失败"})
 			return
 		}
 		c.JSON(200, gin.H{"ok": true})
 		return
 	}
+
+	// PATCH：启用/停用指定配置（启用时互斥）
+	if c.Request.Method == "PATCH" {
+		if r.ID == 0 || r.Active == nil {
+			c.JSON(400, gin.H{"error": "参数无效"})
+			return
+		}
+		var target models.AIChannel
+		if database.DB.Where("user_id=? AND id=?", id, r.ID).First(&target).Error != nil {
+			c.JSON(404, gin.H{"error": "配置不存在"})
+			return
+		}
+		err := database.DB.Transaction(func(tx *gorm.DB) error {
+			if *r.Active {
+				if e := tx.Model(&models.AIChannel{}).Where("user_id=?", id).Update("active", false).Error; e != nil {
+					return e
+				}
+			}
+			return tx.Model(&models.AIChannel{}).Where("user_id=? AND id=?", id, r.ID).Update("active", *r.Active).Error
+		})
+		if err != nil {
+			c.JSON(500, gin.H{"error": "操作失败"})
+			return
+		}
+		c.JSON(200, gin.H{"ok": true})
+		return
+	}
+
+	// PUT：新增或更新配置（保存并启用）
+	if channels[r.Provider] == "" {
+		c.JSON(400, gin.H{"error": "渠道无效"})
+		return
+	}
+	r.Model = strings.TrimSpace(r.Model)
 	r.Key = strings.TrimSpace(r.Key)
-	if a.Model == "" {
+	if r.Model == "" {
 		c.JSON(400, gin.H{"error": "请输入模型 ID"})
 		return
+	}
+
+	a := models.AIChannel{UserID: id, Provider: r.Provider, Model: r.Model, Active: true}
+	if r.ID > 0 {
+		// 更新已有配置：校验归属并保留其渠道（渠道不可通过编辑更改）
+		var old models.AIChannel
+		if database.DB.Where("user_id=? AND id=?", id, r.ID).First(&old).Error != nil {
+			c.JSON(404, gin.H{"error": "配置不存在"})
+			return
+		}
+		a.ID = old.ID
+		a.Provider = old.Provider
+		a.Secret = old.Secret
 	}
 	if r.Key != "" {
 		g := channelCipher()
 		nonce := make([]byte, g.NonceSize())
 		rand.Read(nonce)
-		a.Secret = g.Seal(nonce, nonce, []byte(r.Key), channelData(id, r.Provider))
-	} else {
+		a.Secret = g.Seal(nonce, nonce, []byte(r.Key), channelData(id, a.Provider))
+	} else if a.Secret == nil {
+		// 新增且未给密钥：沿用同渠道已有配置（兼容旧行为）
 		var old models.AIChannel
-		if database.DB.Where("user_id=? AND provider=?", id, r.Provider).First(&old).Error != nil {
+		if database.DB.Where("user_id=? AND provider=?", id, a.Provider).Order("id desc").First(&old).Error != nil {
 			c.JSON(400, gin.H{"error": "请输入 API Key"})
 			return
 		}
 		a.Secret = old.Secret
 	}
+
 	err := database.DB.Transaction(func(tx *gorm.DB) error {
 		if e := tx.Model(&models.AIChannel{}).Where("user_id=?", id).Update("active", false).Error; e != nil {
 			return e
 		}
-		return tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(&a).Error
+		if a.ID > 0 {
+			return tx.Model(&models.AIChannel{}).Where("id=? AND user_id=?", a.ID, id).
+				Updates(map[string]interface{}{"provider": a.Provider, "model": a.Model, "secret": a.Secret, "active": true}).Error
+		}
+		return tx.Create(&a).Error
 	})
 	if err != nil {
 		c.JSON(500, gin.H{"error": "配置保存失败"})

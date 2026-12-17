@@ -41,6 +41,10 @@ func Init() {
 	DB.Exec("PRAGMA busy_timeout=5000;")
 	DB.Exec("PRAGMA synchronous=NORMAL;")
 
+	// AI 渠道表主键升级（复合主键 → 自增 ID，支持每渠道多条配置）。
+	// 必须在 AutoMigrate 之前执行：迁移函数内部会自行重建表，避免先加出非主键的 id 列。
+	migrateAIChannelMultiConfig()
+
 	err = DB.AutoMigrate(
 		&models.User{},
 		&models.Game{},

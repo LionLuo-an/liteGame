@@ -443,3 +443,85 @@ func TestAssistantDatabaseAndGameDirectoryAccess(t *testing.T) {
 		t.Fatal("database overview was not injected into pure chat")
 	}
 }
+
+func TestAISettingsMultipleConfigs(t *testing.T) {
+	previousDB, conf := database.DB, config.AppConfig
+	defer func() { database.DB = previousDB; config.AppConfig = conf }()
+	config.AppConfig = &config.Config{JWTSecret: "test", DataDir: t.TempDir()}
+	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, _ := db.DB()
+	defer sqlDB.Close()
+	if e := db.AutoMigrate(&models.User{}, &models.AIChannel{}); e != nil {
+		t.Fatal(e)
+	}
+	database.DB = db
+	u := models.User{Role: "admin", Username: "multi"}
+	if e := db.Create(&u).Error; e != nil {
+		t.Fatal(e)
+	}
+	channels["multi"] = "https://multi.invalid/"
+	defer delete(channels, "multi")
+
+	router := gin.New()
+	router.Use(func(c *gin.Context) { c.Set("userID", u.ID) }, RequireCurrentAdmin)
+	router.Any("/settings", AISettings)
+	call := func(method string, body any, want int) []byte {
+		t.Helper()
+		b, _ := json.Marshal(body)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(method, "/settings", bytes.NewReader(b)))
+		if w.Code != want {
+			t.Fatalf("%s settings %v: %d %s", method, body, w.Code, w.Body.String())
+		}
+		return w.Body.Bytes()
+	}
+
+	// 同一渠道保存两条不同模型配置
+	call("PUT", gin.H{"provider": "multi", "model": "model-a", "key": "key-a"}, 200)
+	call("PUT", gin.H{"provider": "multi", "model": "model-b", "key": "key-b"}, 200)
+	var list []models.AIChannel
+	if e := json.Unmarshal(call("GET", nil, 200), &list); e != nil || len(list) != 2 {
+		t.Fatalf("expected 2 configs, got %d (%v)", len(list), e)
+	}
+	activeCount := 0
+	for _, a := range list {
+		if a.Active {
+			activeCount++
+		}
+	}
+	if activeCount != 1 {
+		t.Fatalf("expected exactly 1 active config, got %d", activeCount)
+	}
+
+	// 按 id 切换启用
+	other := list[0].ID
+	if list[1].Active {
+		other = list[1].ID
+	}
+	call("PATCH", gin.H{"id": other, "active": true}, 200)
+	list = nil
+	_ = json.Unmarshal(call("GET", nil, 200), &list)
+	for _, a := range list {
+		if a.ID == other && !a.Active {
+			t.Fatal("PATCH did not activate target")
+		}
+		if a.ID != other && a.Active {
+			t.Fatal("PATCH did not deactivate others")
+		}
+	}
+
+	// 按 id 删除一条，另一条保留
+	call("DELETE", gin.H{"id": other}, 200)
+	list = nil
+	_ = json.Unmarshal(call("GET", nil, 200), &list)
+	if len(list) != 1 {
+		t.Fatalf("expected 1 config after delete, got %d", len(list))
+	}
+	// GET 响应不得包含密钥
+	if strings.Contains(string(call("GET", nil, 200)), "Secret") {
+		t.Fatal("settings response leaked secret")
+	}
+}

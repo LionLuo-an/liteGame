@@ -206,11 +206,12 @@ func (g *Game) recordChange(tx *gorm.DB, action string) error {
 }
 
 type AIChannel struct {
-	UserID   uint   `gorm:"primaryKey;autoIncrement:false" json:"-"`
-	Provider string `gorm:"primaryKey"`
-	Model    string
+	ID       uint   `gorm:"primaryKey;autoIncrement" json:"id"`
+	UserID   uint   `gorm:"index;not null" json:"-"`
+	Provider string `gorm:"index;not null" json:"provider"`
+	Model    string `json:"model"`
 	Secret   []byte `json:"-"`
-	Active   bool
+	Active   bool   `json:"active"`
 }
 
 type AIConversation struct {

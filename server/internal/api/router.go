@@ -164,6 +164,7 @@ func SetupRouter(r *gin.Engine) {
 			ai.GET("/agent", handlers.AIAgent)
 			ai.GET("/settings", handlers.AISettings)
 			ai.PUT("/settings", handlers.AISettings)
+			ai.PATCH("/settings", handlers.AISettings)
 			ai.DELETE("/settings", handlers.AISettings)
 			ai.POST("/chat", handlers.AIChat)
 			ai.GET("/history", handlers.ListAIHistory)
