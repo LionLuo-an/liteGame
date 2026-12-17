@@ -201,12 +201,12 @@ export default function NetplayLobby({ isDark, fetchWithAuth, user }) {
 
       {/* 房间列表 */}
       {loading && rooms.length === 0 ? (
-        <div className="community-card rounded-[22px] py-12 px-6 flex flex-col items-center justify-center text-gray-500 dark:text-gray-400 text-xs">
+        <div className="community-card rounded-[12px] py-12 px-6 flex flex-col items-center justify-center text-gray-500 dark:text-gray-400 text-xs">
           <Loader2 className="w-6 h-6 animate-spin mb-2 text-[var(--theme-accent)]" />
           正在加载联机大厅...
         </div>
       ) : rooms.length === 0 ? (
-        <div className="community-card rounded-[22px] px-6 py-10 flex flex-col items-center justify-center text-center text-gray-500 dark:text-gray-400 space-y-2">
+        <div className="community-card rounded-[12px] px-6 py-10 flex flex-col items-center justify-center text-center text-gray-500 dark:text-gray-400 space-y-2">
           <div className="w-14 h-14 rounded-2xl theme-badge flex items-center justify-center mb-1">
             <Gamepad2 size={28} />
           </div>
@@ -221,7 +221,7 @@ export default function NetplayLobby({ isDark, fetchWithAuth, user }) {
             return (
               <div
                 key={room.id}
-                className="community-card community-card-hover p-4 rounded-[22px] flex items-center gap-3.5"
+                className="community-card community-card-hover p-4 rounded-[12px] flex items-center gap-3.5"
               >
                 <img
                   src={coverSrc}

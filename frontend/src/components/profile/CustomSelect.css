@@ -8,7 +8,7 @@
   color:var(--ink);
   background:var(--surface);
   border:1px solid var(--edge);
-  border-radius:15px;
+  border-radius:12px;
   font:600 14px/1.45 system-ui,sans-serif;
   text-align:left;
 }
@@ -33,6 +33,6 @@
   position:fixed; z-index:20000; padding:5px; box-shadow:0 12px 36px #180c4133;
   overscroll-behavior:contain; overflow-y:auto; user-select:none;
 }
-.lg-options [role=option] { border-radius:10px; overflow-wrap:anywhere; }
+.lg-options [role=option] { border-radius:8px; overflow-wrap:anywhere; }
 .lg-options [aria-selected=true] { color:var(--tone); background:var(--tint); }
 .lg-options [data-active=true], .lg-options [role=option]:hover { box-shadow:inset 0 0 0 1px var(--edge); color:var(--tone); }

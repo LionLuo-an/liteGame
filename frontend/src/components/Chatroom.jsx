@@ -39,7 +39,7 @@ const RankingView = ({ fetchWithAuth }) => {
     <div className="flex-1 overflow-y-auto px-5 pt-2 pb-5 space-y-4 no-scrollbar animate-in fade-in duration-500">
       
       {/* 榜单切换 Tab */}
-      <div className="community-tabs flex p-1 rounded-[18px] mb-6">
+      <div className="community-tabs flex p-1 rounded-[10px] mb-6">
         <button 
           onClick={() => setSubTab('time')}
           className={`flex-1 py-2 text-xs font-black uppercase tracking-widest rounded-xl transition-all flex items-center justify-center gap-1.5 ${subTab === 'time' ? 'theme-btn-active shadow-sm' : 'text-gray-500 dark:text-gray-400 hover:text-[var(--theme-accent)]'}`}
@@ -56,9 +56,9 @@ const RankingView = ({ fetchWithAuth }) => {
 
       <div className="space-y-3">
         {loading ? (
-          <div className="community-card rounded-[22px] px-5 py-10 text-center text-xs text-gray-500 dark:text-gray-400">加载中...</div>
+          <div className="community-card rounded-[12px] px-5 py-10 text-center text-xs text-gray-500 dark:text-gray-400">加载中...</div>
         ) : currentData.length === 0 ? (
-          <div className="community-card rounded-[22px] px-5 py-10 text-center text-xs text-gray-500 dark:text-gray-400 flex flex-col items-center">
+          <div className="community-card rounded-[12px] px-5 py-10 text-center text-xs text-gray-500 dark:text-gray-400 flex flex-col items-center">
             <div className="w-14 h-14 rounded-2xl theme-badge flex items-center justify-center mb-3"><Trophy size={26} /></div>
             暂无榜单数据
           </div>
@@ -66,7 +66,7 @@ const RankingView = ({ fetchWithAuth }) => {
           currentData.map((item, index) => (
             <div 
               key={item.id}
-              className="community-card p-4 rounded-[22px] flex items-center justify-between gap-3"
+              className="community-card p-4 rounded-[12px] flex items-center justify-between gap-3"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-black italic text-sm shrink-0 shadow-sm ${
@@ -305,7 +305,7 @@ export default function Chatroom() {
           </div>
         </div>
 
-        <div className="community-tabs p-1 rounded-[18px] flex gap-1">
+        <div className="community-tabs p-1 rounded-[10px] flex gap-1">
           <button 
             onClick={() => setViewMode('chat')}
             className={`flex-1 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all duration-300 flex items-center justify-center gap-2 ${
@@ -377,7 +377,7 @@ export default function Chatroom() {
                     <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400 mb-1 px-1 tracking-tight">
                       {nicknameToUse}
                     </span>
-                    <div className={`px-4 py-3 rounded-[20px] text-[14px] font-medium leading-relaxed ${
+                    <div className={`px-4 py-3 rounded-[12px] text-[14px] font-medium leading-relaxed ${
                       isMe
                         ? 'chat-bubble-out rounded-tr-none'
                         : 'chat-bubble-in rounded-tl-none'
@@ -447,7 +447,7 @@ export default function Chatroom() {
           }}
         >
           <div 
-            className="w-full max-w-sm rounded-[32px] shadow-2xl bg-white dark:bg-[#1C1C1E] animate-in zoom-in-95 duration-300 relative cursor-default"
+            className="w-full max-w-sm rounded-[16px] shadow-2xl bg-white dark:bg-[#1C1C1E] animate-in zoom-in-95 duration-300 relative cursor-default"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="p-6 border-b border-black/5 dark:border-white/5 flex justify-between items-center">

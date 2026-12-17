@@ -11,6 +11,11 @@ export default {
         blue: require('tailwindcss/colors').violet,
         indigo: require('tailwindcss/colors').violet,
       },
+      borderRadius: {
+        xl: '8px',
+        '2xl': '12px',
+        '3xl': '16px',
+      },
       screens: {
         'xs': '480px',
       },

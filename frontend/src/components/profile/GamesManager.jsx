@@ -1767,7 +1767,7 @@ const GamesManager = ({ isDark, fetchWithAuth, onBack }) => {
           }}
         >
           <div 
-            className={`w-full max-w-xl rounded-[32px] shadow-2xl flex flex-col max-h-[85vh] overflow-hidden border border-black/5 dark:border-white/5 cursor-default ${isDark ? 'bg-[#1C1C1E]' : 'bg-white'}`}
+            className={`w-full max-w-xl rounded-[16px] shadow-2xl flex flex-col max-h-[85vh] overflow-hidden border border-black/5 dark:border-white/5 cursor-default ${isDark ? 'bg-[#1C1C1E]' : 'bg-white'}`}
             onClick={(e) => e.stopPropagation()}
           >
 
@@ -2044,7 +2044,7 @@ const GamesManager = ({ isDark, fetchWithAuth, onBack }) => {
           }}
         >
           <div 
-            className={`w-full max-w-xl rounded-[32px] shadow-2xl flex flex-col max-h-[85vh] overflow-hidden border border-black/5 dark:border-white/5 cursor-default ${isDark ? 'bg-[#1C1C1E]' : 'bg-white'}`}
+            className={`w-full max-w-xl rounded-[16px] shadow-2xl flex flex-col max-h-[85vh] overflow-hidden border border-black/5 dark:border-white/5 cursor-default ${isDark ? 'bg-[#1C1C1E]' : 'bg-white'}`}
             onClick={(e) => e.stopPropagation()}
           >
 
@@ -2200,10 +2200,10 @@ const GamesManager = ({ isDark, fetchWithAuth, onBack }) => {
           }}
         >
           <div 
-            className={`w-full max-w-sm rounded-[32px] shadow-2xl ${isDark ? 'bg-[#1C1C1E]' : 'bg-white'} my-10 relative cursor-default`}
+            className={`w-full max-w-sm rounded-[16px] shadow-2xl ${isDark ? 'bg-[#1C1C1E]' : 'bg-white'} my-10 relative cursor-default`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-5 border-b border-black/5 dark:border-white/5 flex justify-between items-center sticky top-0 bg-inherit z-10 rounded-t-[32px]">
+            <div className="p-5 border-b border-black/5 dark:border-white/5 flex justify-between items-center sticky top-0 bg-inherit z-10 rounded-t-[16px]">
               <h3 className="font-black text-lg">{isEditing ? '编辑配置' : '新增配置'}</h3>
               <button onClick={() => setShowAddModal(false)} className="text-gray-400"><X size={24} /></button>
             </div>

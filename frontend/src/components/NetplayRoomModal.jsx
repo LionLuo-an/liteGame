@@ -372,7 +372,7 @@ export default function NetplayRoomModal({ roomConfig, user, onClose }) {
     <div className={`fixed inset-0 m-0 z-[9999] bg-black/60 backdrop-blur-md flex flex-row items-center justify-center gap-6 animate-in fade-in duration-300 ${isMaximized ? 'p-0' : 'p-6'}`}>
       <div
         className={`relative bg-black shadow-2xl flex flex-col overflow-hidden ring-1 ring-white/10 transition-all duration-300 ease-in-out ${
-          isMaximized ? 'rounded-none border-none' : 'rounded-[36px] border-[8px] border-[#2C2C2E]'
+          isMaximized ? 'rounded-none border-none' : 'rounded-[16px] border-[8px] border-[#2C2C2E]'
         }`}
         style={{
           width: pcDim.width,

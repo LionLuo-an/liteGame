@@ -37,7 +37,7 @@ class GameErrorBoundary extends React.Component {
           alignItems: 'center', justifyContent: 'center', textAlign: 'center'
         }}>
           <div style={{
-            width: '56px', height: '56px', borderRadius: '16px',
+            width: '56px', height: '56px', borderRadius: '12px',
             backgroundColor: 'rgba(239, 68, 68, 0.15)', display: 'flex',
             alignItems: 'center', justifyContent: 'center', marginBottom: '16px'
           }}>
@@ -51,7 +51,7 @@ class GameErrorBoundary extends React.Component {
           </p>
           <div style={{
             fontSize: '11px', color: '#fca5a5', backgroundColor: 'rgba(0,0,0,0.5)',
-            border: '1px solid rgba(239, 68, 68, 0.3)', padding: '12px', borderRadius: '12px',
+            border: '1px solid rgba(239, 68, 68, 0.3)', padding: '12px', borderRadius: '10px',
             maxWidth: '92%', maxHeight: '160px', overflow: 'auto', textAlign: 'left',
             fontFamily: 'monospace', marginBottom: '20px', wordBreak: 'break-all'
           }}>
@@ -64,7 +64,7 @@ class GameErrorBoundary extends React.Component {
             }}
             style={{
               padding: '12px 28px', backgroundColor: '#3b82f6', color: '#fff',
-              borderRadius: '16px', border: 'none', fontWeight: 'bold', fontSize: '13px',
+              borderRadius: '12px', border: 'none', fontWeight: 'bold', fontSize: '13px',
               cursor: 'pointer', boxShadow: '0 4px 14px rgba(59, 130, 246, 0.4)'
             }}
           >
@@ -1927,7 +1927,7 @@ export default function Home() {
       return (
         <div className={`fixed inset-0 z-[100] bg-black/60 backdrop-blur-md flex flex-row items-center justify-center gap-6 animate-in fade-in duration-300 ${isMaximized ? 'p-0' : 'p-6'}`}>
           <div
-            className={`relative bg-black shadow-2xl flex flex-col overflow-hidden ring-1 ring-white/10 transition-all duration-300 ease-in-out ${isMaximized ? 'rounded-none border-none' : 'rounded-[36px] border-[8px] border-[#2C2C2E]'
+            className={`relative bg-black shadow-2xl flex flex-col overflow-hidden ring-1 ring-white/10 transition-all duration-300 ease-in-out ${isMaximized ? 'rounded-none border-none' : 'rounded-[16px] border-[8px] border-[#2C2C2E]'
               }`}
             style={{
               width: pcDim.width,
@@ -2033,7 +2033,7 @@ export default function Home() {
 
           {/* PC 键盘操作提示卡片 */}
           {!isMaximized && isEmulator && rawType !== 'J2ME' && rawType !== 'JAR' && rawType !== 'FLASH' && rawType !== 'SWF' && (
-            <div className="w-[240px] shrink-0 bg-[#1C1C1E]/95 border border-white/10 rounded-[28px] p-5 shadow-2xl backdrop-blur-md animate-in slide-in-from-right-8 fade-in duration-300 flex flex-col gap-4 text-white select-none">
+            <div className="w-[240px] shrink-0 bg-[#1C1C1E]/95 border border-white/10 rounded-[14px] p-5 shadow-2xl backdrop-blur-md animate-in slide-in-from-right-8 fade-in duration-300 flex flex-col gap-4 text-white select-none">
               <div className="text-center font-bold text-sm tracking-widest text-indigo-400 border-b border-white/10 pb-3">
                 模拟器操作提示
               </div>
@@ -2221,7 +2221,7 @@ export default function Home() {
           }}
         >
           <div
-            className="w-full sm:max-w-sm bg-white dark:bg-[#1C1C1E] rounded-t-[32px] sm:rounded-[32px] shadow-2xl animate-in slide-in-from-bottom-full sm:zoom-in-95 duration-300 relative border border-black/5 dark:border-white/5 overflow-hidden flex flex-col max-h-[80vh] cursor-default"
+            className="w-full sm:max-w-sm bg-white dark:bg-[#1C1C1E] rounded-t-[16px] sm:rounded-[16px] shadow-2xl animate-in slide-in-from-bottom-full sm:zoom-in-95 duration-300 relative border border-black/5 dark:border-white/5 overflow-hidden flex flex-col max-h-[80vh] cursor-default"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="p-5 border-b border-black/5 dark:border-white/5 flex justify-between items-center shrink-0">

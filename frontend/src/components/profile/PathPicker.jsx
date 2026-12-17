@@ -60,7 +60,7 @@ const PathPicker = ({ library = false, assistant = false, isOpen, onClose, onCon
       }}
     >
       <div 
-        className={`w-full max-w-2xl rounded-[32px] shadow-2xl flex flex-col max-h-[85vh] overflow-hidden border border-black/5 dark:border-white/5 cursor-default ${isDark ? 'bg-[#1C1C1E] text-white' : 'bg-white text-gray-900'}`}
+        className={`w-full max-w-2xl rounded-[16px] shadow-2xl flex flex-col max-h-[85vh] overflow-hidden border border-black/5 dark:border-white/5 cursor-default ${isDark ? 'bg-[#1C1C1E] text-white' : 'bg-white text-gray-900'}`}
         onClick={(e) => e.stopPropagation()}
       >
 

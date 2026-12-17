@@ -225,7 +225,7 @@ function Workspace({fetchWithAuth}) {
     onNew: newConversation, onOpen: openHistory, onRemoved: handleRemoved,
   };
   return <section className="mx-auto w-full max-w-[1600px] p-4 pt-safe-top lg:p-4 h-full min-h-0 flex gap-4 select-text">
-    <aside className="assistant-sidebar hidden lg:flex w-72 xl:w-80 shrink-0 min-h-0 rounded-[28px] bg-white/90 dark:bg-zinc-900/80 border border-black/5 dark:border-white/10 text-gray-900 dark:text-white p-4 flex-col gap-3">
+    <aside className="assistant-sidebar hidden lg:flex w-72 xl:w-80 shrink-0 min-h-0 rounded-[14px] bg-white/90 dark:bg-zinc-900/80 border border-black/5 dark:border-white/10 text-gray-900 dark:text-white p-4 flex-col gap-3">
       <ConversationSidebar {...sidebarProps} />
     </aside>
     <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-3">
@@ -289,7 +289,7 @@ function Workspace({fetchWithAuth}) {
           {s.label}
         </button>)}
       </div>}
-      <div className="shrink-0 rounded-[24px] bg-white dark:bg-zinc-800 shadow-lg p-3">
+      <div className="shrink-0 rounded-[12px] bg-white dark:bg-zinc-800 shadow-lg p-3">
         <div className="flex gap-2 items-center">
           <textarea className={field+' h-[72px] resize-none overflow-y-auto overscroll-contain leading-6'} rows={2} maxLength={8000}
             aria-label="输入消息" placeholder="输入消息…" value={text} disabled={busy} onChange={e=>setText(e.target.value)}

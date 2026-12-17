@@ -387,7 +387,7 @@ export default function Profile() {
       {viewMode === 'main' && (
         <div className="profile-main">
           <div className="px-5 pt-safe-top mt-4 mb-6">
-            <div className="profile-glass-card p-6 rounded-[32px] flex items-center gap-5">
+            <div className="profile-glass-card p-6 rounded-[16px] flex items-center gap-5">
 
               <div className="relative cursor-pointer shrink-0" onClick={() => fileInputRef.current?.click()}>
                 {avatarBase64 ? (
@@ -416,7 +416,7 @@ export default function Profile() {
           </div>
 
           <div className="px-5 space-y-6">
-            <section className="profile-glass-card rounded-[24px] overflow-hidden">
+            <section className="profile-glass-card rounded-[12px] overflow-hidden">
               <MenuItem icon={<User />} label="资料设置" sublabel="修改昵称或密码" onClick={() => setShowEditProfile(true)} />
               <MenuItem icon={<Save />} label="存档管理" sublabel="备份与还原云端进度" onClick={() => openSubPage('saves')} />
               <MenuItem icon={<Settings />} label="系统设置" sublabel="同类模拟器合并与偏好" onClick={() => openSubPage('settings')} />
@@ -430,7 +430,7 @@ export default function Profile() {
               )}
             </section>
             {user?.role === 'admin' && (
-              <section className="profile-glass-card rounded-[24px] overflow-hidden">
+              <section className="profile-glass-card rounded-[12px] overflow-hidden">
                 <div className="p-3.5 border-b border-black/5 dark:border-white/5 flex items-center gap-2 opacity-70"><Shield size={16} className="ml-1" /><span className="text-xs font-black uppercase tracking-widest">管理面板</span></div>
                 <MenuItem icon={<LayoutTemplate />} label="分类配置" sublabel="管理游戏标签库" onClick={() => openSubPage('categories')} />
                 <MenuItem icon={<Gamepad2 />} label="游戏管理" sublabel="添加或下架在线配置" onClick={() => openSubPage('games')} />
@@ -438,7 +438,7 @@ export default function Profile() {
                 <MenuItem icon={<Users />} label="用户管理" sublabel="配置全站账号及权限" onClick={() => openSubPage('users')} />
               </section>
             )}
-            <section className="profile-glass-card rounded-[24px] overflow-hidden">
+            <section className="profile-glass-card rounded-[12px] overflow-hidden">
               <MenuItem icon={<Trash2 />} label="清理缓存" sublabel={cacheSizeText} onClick={() => setShowClearCacheModal(true)} />
               <MenuItem icon={<Info />} label="关于应用" sublabel={appVersion} onClick={() => openSubPage('about')} />
               <MenuItem icon={<LogOut />} label="退出登录" onClick={handleLogoutAction} danger />

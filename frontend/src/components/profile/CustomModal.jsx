@@ -24,7 +24,7 @@ const CustomModal = ({
       }}
     >
       <div 
-        className={`w-full ${maxWidth} max-h-[90vh] flex flex-col rounded-[32px] shadow-2xl bg-white dark:bg-[#1C1C1E] text-gray-900 dark:text-white animate-in zoom-in-95 duration-300 border border-black/5 dark:border-white/5 relative cursor-default`}
+        className={`w-full ${maxWidth} max-h-[90vh] flex flex-col rounded-[16px] shadow-2xl bg-white dark:bg-[#1C1C1E] text-gray-900 dark:text-white animate-in zoom-in-95 duration-300 border border-black/5 dark:border-white/5 relative cursor-default`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-5 md:p-6 border-b border-black/5 dark:border-white/5 flex justify-between items-center shrink-0">

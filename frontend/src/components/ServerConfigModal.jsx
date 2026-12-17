@@ -142,7 +142,7 @@ export default function ServerConfigModal({ isOpen, onClose, onSuccess, forceReq
       }}
     >
       <div 
-        className="w-full max-w-md rounded-[32px] shadow-2xl bg-white dark:bg-[#1C1C1E] text-gray-900 dark:text-white animate-in zoom-in-95 duration-300 border border-black/5 dark:border-white/5 relative overflow-hidden cursor-default"
+        className="w-full max-w-md rounded-[16px] shadow-2xl bg-white dark:bg-[#1C1C1E] text-gray-900 dark:text-white animate-in zoom-in-95 duration-300 border border-black/5 dark:border-white/5 relative overflow-hidden cursor-default"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

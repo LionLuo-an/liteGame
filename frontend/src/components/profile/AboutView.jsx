@@ -23,13 +23,13 @@ const AboutView = ({ isDark }) => {
       <img
         src="/ICON.PNG"
         alt="Logo"
-        className="w-24 h-24 rounded-[32px] shadow-2xl shadow-black/10 mb-6 object-cover"
+        className="w-24 h-24 rounded-[16px] shadow-2xl shadow-black/10 mb-6 object-cover"
         onError={(e) => {
           e.target.style.display = 'none';
           e.target.nextElementSibling.style.display = 'flex';
         }}
       />
-      <div className="hidden w-24 h-24 rounded-[32px] bg-blue-600 shadow-2xl shadow-blue-500/30 items-center justify-center text-white mb-6">
+      <div className="hidden w-24 h-24 rounded-[16px] bg-blue-600 shadow-2xl shadow-blue-500/30 items-center justify-center text-white mb-6">
         <Gamepad2 size={48} strokeWidth={2.5} />
       </div>
 
@@ -38,7 +38,7 @@ const AboutView = ({ isDark }) => {
 
       <div className="w-full max-w-sm space-y-6">
         {/* 简介 */}
-        <div className={`p-5 rounded-[24px] space-y-3 ${isDark ? 'bg-white/5' : 'bg-white border border-black/5'}`}>
+        <div className={`p-5 rounded-[12px] space-y-3 ${isDark ? 'bg-white/5' : 'bg-white border border-black/5'}`}>
           <h4 className="font-bold">简介</h4>
           <p className="text-[13px] leading-relaxed text-gray-500 dark:text-gray-400 font-medium">
             支持多端存档同步和离线缓存的轻量级私人游戏 platform。旨在提供纯净、流畅的云端游戏体验。
@@ -62,13 +62,13 @@ const AboutView = ({ isDark }) => {
         </div>
 
         {/* 开发者信息 */}
-        <div className={`p-5 rounded-[24px] flex justify-between items-center ${isDark ? 'bg-white/5' : 'bg-white border border-black/5'}`}>
+        <div className={`p-5 rounded-[12px] flex justify-between items-center ${isDark ? 'bg-white/5' : 'bg-white border border-black/5'}`}>
           <span className="font-bold text-gray-400">开发者</span>
           <span className="font-bold">落地长安</span>
         </div>
 
         {/* 赞赏支持 */}
-        <div className={`p-5 rounded-[24px] ${isDark ? 'bg-white/5' : 'bg-white border border-black/5'}`}>
+        <div className={`p-5 rounded-[12px] ${isDark ? 'bg-white/5' : 'bg-white border border-black/5'}`}>
           <h4 className="font-bold mb-3 text-center">赞赏支持</h4>
           <p className="text-xs text-center mb-5 text-gray-500 dark:text-gray-400 font-medium">如果觉得好用，可以请作者喝杯咖啡 ☕</p>
           <div className="flex justify-center gap-6">
@@ -114,7 +114,7 @@ const AboutView = ({ isDark }) => {
             <img
               src={previewImage}
               alt="收款码"
-              className="w-full rounded-[32px] shadow-2xl"
+              className="w-full rounded-[16px] shadow-2xl"
             />
             <button
               className="absolute -bottom-14 left-1/2 -translate-x-1/2 text-white/50 hover:text-white text-xs font-bold tracking-widest uppercase transition-colors whitespace-nowrap"

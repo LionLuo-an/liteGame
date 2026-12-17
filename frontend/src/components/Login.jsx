@@ -142,9 +142,9 @@ const Login = () => {
   return (
     <div className="app-surface fixed inset-0 z-[100] overflow-y-auto flex flex-col">
       <div className="flex-1 flex items-center justify-center px-6 py-12">
-        <div className={`w-full max-w-sm rounded-[40px] shadow-sm p-8 space-y-8  ${colors.card} border border-black/5 dark:border-white/5`}>
+        <div className={`w-full max-w-sm rounded-[16px] shadow-sm p-8 space-y-8  ${colors.card} border border-black/5 dark:border-white/5`}>
           <div className="text-center space-y-3">
-            <img src="/icon_192.png" alt="轻游戏" width="80" height="80" className="mx-auto mb-6 rounded-[22px] shadow-lg" />
+            <img src="/icon_192.png" alt="轻游戏" width="80" height="80" className="mx-auto mb-6 rounded-[12px] shadow-lg" />
             <h2 className={`text-2xl font-black tracking-tighter ${colors.textMain}`}>
               {isRegister ? '加入 LITE GAME' : '欢迎回来'}
             </h2>

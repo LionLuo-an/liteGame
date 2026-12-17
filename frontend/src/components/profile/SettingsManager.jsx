@@ -73,7 +73,7 @@ const SettingsManager = ({ isDark, fetchWithAuth }) => {
       {/* 首页展示偏好 */}
       <section className="space-y-3">
         <h3 className="text-sm font-black text-gray-400 uppercase tracking-widest pl-1 mb-4">游玩与展示偏好</h3>
-        <div className={`p-4 rounded-[24px] flex items-center justify-between border border-black/5 dark:border-white/5 ${isDark ? 'bg-white/5' : 'bg-white'}`}>
+        <div className={`p-4 rounded-[12px] flex items-center justify-between border border-black/5 dark:border-white/5 ${isDark ? 'bg-white/5' : 'bg-white'}`}>
           <div className="pr-4">
             <div className="font-bold text-sm">模拟器同类型合并展示</div>
             <div className="text-[11px] text-gray-400 font-medium mt-0.5 leading-relaxed">
@@ -88,7 +88,7 @@ const SettingsManager = ({ isDark, fetchWithAuth }) => {
           </button>
         </div>
 
-        <div className={`p-4 rounded-[24px] flex items-center justify-between border border-black/5 dark:border-white/5 ${isDark ? 'bg-white/5' : 'bg-white'}`}>
+        <div className={`p-4 rounded-[12px] flex items-center justify-between border border-black/5 dark:border-white/5 ${isDark ? 'bg-white/5' : 'bg-white'}`}>
           <div className="pr-4">
             <div className="font-bold text-sm">模拟器按键连击（按住自动连发）</div>
             <div className="text-[11px] text-gray-400 font-medium mt-0.5 leading-relaxed">
@@ -108,7 +108,7 @@ const SettingsManager = ({ isDark, fetchWithAuth }) => {
         <>
           <section>
             <h3 className="text-sm font-black text-gray-400 uppercase tracking-widest pl-1 mb-4">全局功能开关</h3>
-            <div className={`p-4 rounded-[24px] flex items-center justify-between border border-black/5 dark:border-white/5 ${isDark ? 'bg-white/5' : 'bg-white'}`}>
+            <div className={`p-4 rounded-[12px] flex items-center justify-between border border-black/5 dark:border-white/5 ${isDark ? 'bg-white/5' : 'bg-white'}`}>
               <div><div className="font-bold text-sm">开放注册</div><div className="text-[10px] text-gray-500 font-medium">允许访客创建新账号</div></div>
               <button onClick={toggleReg} className={`w-12 h-6 rounded-full transition-all relative shrink-0 ${regEnabled ? 'bg-green-500' : 'bg-gray-300 dark:bg-gray-700'}`}><div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all shadow-sm ${regEnabled ? 'left-7' : 'left-1'}`} /></button>
             </div>
@@ -116,7 +116,7 @@ const SettingsManager = ({ isDark, fetchWithAuth }) => {
 
           <section className="mt-6">
             <h3 className="text-sm font-black text-red-500/80 uppercase tracking-widest pl-1 mb-4">危险操作区</h3>
-            <div className={`rounded-[24px] overflow-hidden border border-red-500/10 ${isDark ? 'bg-red-500/5' : 'bg-red-50'}`}>
+            <div className={`rounded-[12px] overflow-hidden border border-red-500/10 ${isDark ? 'bg-red-500/5' : 'bg-red-50'}`}>
               <div className="p-4 flex items-center justify-between border-b border-red-500/10">
                 <div><div className="font-bold text-sm text-red-600 dark:text-red-400">清空聊天室</div><div className="text-[10px] text-red-500/70 font-medium">删除所有历史发言记录</div></div>
                 <button onClick={() => setDangerModal({ isOpen: true, type: 'chat' })} className="px-4 py-2 bg-red-500 text-white text-xs font-bold rounded-xl active:scale-95">执行</button>
