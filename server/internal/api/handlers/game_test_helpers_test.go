@@ -72,6 +72,7 @@ func setupGameTestEnv(t *testing.T) *gin.Engine {
 	router.GET("/api/game/:id/online", GetGameOnline)
 	router.GET("/api/game/:id/save", GetGameSave)
 	router.PUT("/api/game/:id/save", PutGameSave)
+	router.GET("/api/game/:id/capabilities", GetGameCapabilities)
 	router.GET("/ws/game", WsGame)
 
 	t.Cleanup(func() {

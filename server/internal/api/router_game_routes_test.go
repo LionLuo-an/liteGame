@@ -18,12 +18,13 @@ func TestGameRoutesRegistered(t *testing.T) {
 	SetupRouter(r)
 
 	want := map[string]bool{
-		"POST /api/game/:id/score": true,
-		"GET /api/game/:id/rank":   true,
-		"GET /api/game/:id/online": true,
-		"GET /api/game/:id/save":   true,
-		"PUT /api/game/:id/save":   true,
-		"GET /ws/game":             true,
+		"POST /api/game/:id/score":       true,
+		"GET /api/game/:id/rank":         true,
+		"GET /api/game/:id/online":       true,
+		"GET /api/game/:id/save":         true,
+		"PUT /api/game/:id/save":         true,
+		"GET /api/game/:id/capabilities": true,
+		"GET /ws/game":                   true,
 		// 现有路由保持不动
 		"GET /ws/netplay":               true,
 		"GET /ws/chat":                  true,
