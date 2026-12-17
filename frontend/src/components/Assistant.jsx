@@ -249,8 +249,8 @@ function Workspace({fetchWithAuth}) {
             <p className="mt-2 whitespace-pre-wrap break-all">{summary}</p>
           </details>}
           {before>1 && <button disabled={busy} className="theme-accent-text w-full py-2" onClick={()=>run('older')}>加载更早的消息</button>}
-          {history.map((m,i)=><div key={i} className={'rounded-2xl p-4 whitespace-pre-wrap break-words w-fit max-w-[93%] xl:max-w-[78%] '+(m.role==='user'?'ml-auto theme-btn-active':'bg-white dark:bg-zinc-800')}>{m.content}</div>)}
-          {sending && <div className="rounded-2xl p-4 ml-auto whitespace-pre-wrap break-words w-fit max-w-[93%] xl:max-w-[78%] theme-btn-active">{sending}</div>}
+          {history.map((m,i)=><div key={i} className={'px-4 py-3 rounded-[12px] text-[14px] font-medium leading-relaxed whitespace-pre-wrap break-words w-fit max-w-[93%] xl:max-w-[78%] '+(m.role==='user'?'ml-auto chat-bubble-out rounded-tr-none':'chat-bubble-in rounded-tl-none')}>{m.content}</div>)}
+          {sending && <div className="px-4 py-3 rounded-[12px] text-[14px] font-medium leading-relaxed ml-auto whitespace-pre-wrap break-words w-fit max-w-[93%] xl:max-w-[78%] chat-bubble-out rounded-tr-none">{sending}</div>}
           {proposal && <div className="rounded-xl border border-amber-400 p-3 space-y-3">
             <strong>{undo?'撤销上次修改':'待确认的修改'} · {proposal.db ? (dbActionLabels[proposal.db.action]||proposal.db.action) + (proposal.db.action==='batch_update_games' ? (proposal.db.items?.length ? ` · ${proposal.db.items.length} 款` : proposal.db.ids?.length ? ` · ${proposal.db.ids.length} 个游戏` : '') : proposal.db.id ? ' #'+proposal.db.id : '') : (Kind==='file'?'游戏文件':'目录重命名')}</strong>
             {proposal.db ? (
