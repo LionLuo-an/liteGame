@@ -234,6 +234,20 @@ var gameHub = &gameHubState{
 	matchQueues: make(map[uint]map[string][]*gameConn),
 }
 
+var gameHubCleanupOnce sync.Once
+
+func ensureGameHubCleanup() {
+	gameHubCleanupOnce.Do(func() {
+		go func() {
+			ticker := time.NewTicker(time.Minute)
+			defer ticker.Stop()
+			for range ticker.C {
+				gameHub.cleanupExpired()
+			}
+		}()
+	})
+}
+
 func (h *gameHubState) cleanupExpired() {
 	now := time.Now()
 	h.mu.Lock()
@@ -913,6 +927,7 @@ func writeGameConn(client *gameConn) {
 // WsGame GET /ws/game?gameId=<id>&token=<jwt>
 // 强制认证；连接绑定 gameId；不触碰 /ws/netplay 与 /ws/chat。
 func WsGame(c *gin.Context) {
+	ensureGameHubCleanup()
 	gameHub.cleanupExpired()
 	gameID64, err := strconv.ParseUint(strings.TrimSpace(c.Query("gameId")), 10, 64)
 	if err != nil || gameID64 == 0 {
