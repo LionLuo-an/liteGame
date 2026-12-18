@@ -122,7 +122,7 @@ func GetGameCapabilities(c *gin.Context) {
 			Rank:    manifest.Features.Rank && serverCaps.Rank,
 			Save:    manifest.Features.Save && serverCaps.Save,
 		}
-		if effective.Netplay {
+		if effective.Netplay || effective.Online || effective.Rank || effective.Save {
 			effectiveMode = manifest.Mode
 		}
 	}
