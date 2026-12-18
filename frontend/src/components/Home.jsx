@@ -605,6 +605,7 @@ export default function Home() {
   const cloudPushTimerRef = useRef(null); // 👈 核心优化：游玩期间云推送防抖定时器
   const h5CloudUpdatedAtRef = useRef({});
   const h5WritePromisesRef = useRef({});
+  const h5LastSyncedDataRef = useRef({});
 
   const h5SyncMetaKey = (gameId) => `__litegame_h5_sync_meta_${gameId}`;
 
@@ -612,7 +613,7 @@ export default function Home() {
     const prefix = `__lg_g${gameId}_`;
     const data = {};
     const legacyKeys = [];
-    const dbEntries = await SaveDB.getAllEntries();
+    const dbEntries = await SaveDB.getEntriesByPrefix(prefix);
     for (const [key, value] of dbEntries) {
       if (typeof key === 'string' && key.startsWith(prefix) && typeof value === 'string') {
         data[key] = value;
@@ -699,7 +700,7 @@ export default function Home() {
     const selectedData = selectedSource === 'local' ? localData : cloudData;
     const selectedKeys = Object.keys(selectedData).filter(key => key.startsWith(prefix));
     const selectedEntries = selectedKeys.map(key => [key, selectedData[key]]);
-    const existingEntries = await SaveDB.getAllEntries();
+    const existingEntries = await SaveDB.getEntriesByPrefix(prefix);
     const staleLocalKeys = [...existingEntries.keys()].filter(key => (
       typeof key === 'string' && key.startsWith(prefix) && !Object.prototype.hasOwnProperty.call(selectedData, key)
     ));
@@ -720,15 +721,58 @@ export default function Home() {
     }
     // 所选整份数据已在 IndexedDB 落盘，且云端也已确认或原本就是来源，再移除旧键副本。
     legacyKeys.forEach(key => localStorage.removeItem(key));
+    h5LastSyncedDataRef.current[id] = { ...selectedData };
     return selectedData;
   };
 
   const pushH5GameSaves = async (gameId) => {
     const id = String(gameId);
     await h5WritePromisesRef.current[id];
+    const metaKey = h5SyncMetaKey(id);
+    const meta = await SaveDB.get(metaKey) || {};
+    if (!meta.dirty) return;
     const { data } = await collectLocalH5SaveData(id);
-    if (Object.keys(data).length === 0) return;
-    const updatedAt = await writeH5SaveCloud(id, data, h5CloudUpdatedAtRef.current[id] || 0);
+    const previous = h5LastSyncedDataRef.current[id];
+    if (Object.keys(data).length === 0 && !previous) return;
+    let updatedAt;
+    if (previous) {
+      const changes = {};
+      const deleted = [];
+      for (const [key, value] of Object.entries(data)) {
+        if (!Object.prototype.hasOwnProperty.call(previous, key) || JSON.stringify(previous[key]) !== JSON.stringify(value)) {
+          changes[key] = value;
+        }
+      }
+      for (const key of Object.keys(previous)) {
+        if (!Object.prototype.hasOwnProperty.call(data, key)) deleted.push(key);
+      }
+      if (Object.keys(changes).length === 0 && deleted.length === 0) {
+        await SaveDB.set(metaKey, { ...meta, dirty: false });
+        return;
+      }
+      let response = await fetchWithAuth(`/api/user/game-saves/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ changes, deleted, base_updated_at: h5CloudUpdatedAtRef.current[id] || 0 })
+      });
+      if (response.status === 409) {
+        // 冲突时重新读取云端并合并，避免增量写入覆盖云端新数据。
+        const latestRes = await fetchWithAuth(`/api/user/game-saves/${id}?_t=${Date.now()}`);
+        if (!latestRes.ok) throw new Error('读取云端游戏存档失败');
+        const latest = await latestRes.json();
+        const merged = { ...(latest.data || {}), ...data };
+        updatedAt = await writeH5SaveCloud(id, merged, latest.updated_at || 0);
+        h5LastSyncedDataRef.current[id] = { ...merged };
+      } else {
+        if (!response.ok) throw new Error(`云端存档增量写入失败 (${response.status})`);
+        const result = await response.json();
+        updatedAt = result.updated_at || 0;
+        h5CloudUpdatedAtRef.current[id] = updatedAt;
+      }
+    } else {
+      updatedAt = await writeH5SaveCloud(id, data, h5CloudUpdatedAtRef.current[id] || 0);
+    }
+    h5LastSyncedDataRef.current[id] = { ...data };
     await SaveDB.set(h5SyncMetaKey(id), { dirty: false, serverUpdatedAt: updatedAt });
   };
 
@@ -1294,7 +1338,7 @@ export default function Home() {
     setLaunchingGameId(game.id);
 
     try {
-      if (!cloudSyncReadyRef.current) {
+      if (!isH5GameType(game) && !cloudSyncReadyRef.current) {
         // 等待云端恢复流程结束后再挂载游戏，确保 H5 桥接页和模拟器都能读到已恢复的存档。
         setIsRestoringSave(true);
         try {

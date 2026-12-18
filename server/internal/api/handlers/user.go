@@ -576,6 +576,51 @@ func UpdateUserGameSave(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"game_id": uint(gameID), "updated_at": now})
 }
 
+// PatchUserGameSave 只更新发生变化的键，避免关闭游戏时重复上传整包存档。
+func PatchUserGameSave(c *gin.Context) {
+	userID, _ := c.Get("userID")
+	gameID, err := strconv.ParseUint(c.Param("gameId"), 10, 32)
+	if err != nil || gameID == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid game ID"})
+		return
+	}
+	var request struct {
+		Changes       map[string]interface{} `json:"changes"`
+		Deleted       []string               `json:"deleted"`
+		BaseUpdatedAt int64                  `json:"base_updated_at"`
+	}
+	if err := c.ShouldBindJSON(&request); err != nil || request.Changes == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid game save patch"})
+		return
+	}
+	uid := userID.(uint)
+	if err := migrateLegacyCloudSaves(uid); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Legacy cloud save migration failed"})
+		return
+	}
+	current, row, err := loadCloudGameSaves(uid, uint(gameID))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load game save"})
+		return
+	}
+	if request.BaseUpdatedAt > 0 && row.UpdatedAt > request.BaseUpdatedAt+2000 {
+		c.JSON(http.StatusConflict, gin.H{"error": "Cloud game save is newer", "updated_at": row.UpdatedAt})
+		return
+	}
+	for key, value := range request.Changes {
+		current[key] = value
+	}
+	for _, key := range request.Deleted {
+		delete(current, key)
+	}
+	now := time.Now().UnixMilli()
+	if err := saveCloudGameData(uid, uint(gameID), current, now); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to patch game data"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"game_id": uint(gameID), "updated_at": now})
+}
+
 func DeleteUserGameSave(c *gin.Context) {
 	userID, _ := c.Get("userID")
 	gameID, err := strconv.ParseUint(c.Param("gameId"), 10, 32)

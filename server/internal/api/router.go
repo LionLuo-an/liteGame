@@ -136,6 +136,7 @@ func SetupRouter(r *gin.Engine) {
 		api.GET("/user/game-saves", handlers.ListUserGameSaves)
 		api.GET("/user/game-saves/:gameId", handlers.GetUserGameSave)
 		api.PUT("/user/game-saves/:gameId", handlers.UpdateUserGameSave)
+		api.PATCH("/user/game-saves/:gameId", handlers.PatchUserGameSave)
 		api.DELETE("/user/game-saves/:gameId", handlers.DeleteUserGameSave)
 		api.GET("/user/backups", handlers.ListSaveBackups)
 		api.POST("/user/backups", handlers.CreateSaveBackup)

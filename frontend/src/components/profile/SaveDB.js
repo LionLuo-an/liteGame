@@ -118,5 +118,26 @@ export const SaveDB = {
       tx.onerror = (e) => reject(e.target.error);
       tx.onabort = (e) => reject(e.target.error || new Error("IndexedDB read aborted"));
     });
+  },
+  // 只读取指定前缀的存档，避免启动单个游戏时扫描整个数据库。
+  async getEntriesByPrefix(prefix) {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(this.storeName, "readonly");
+      const store = tx.objectStore(this.storeName);
+      const map = new Map();
+      const request = store.openCursor();
+      request.onsuccess = (event) => {
+        const cursor = event.target.result;
+        if (!cursor) return;
+        if (typeof cursor.key === "string" && cursor.key.startsWith(prefix)) {
+          map.set(cursor.key, cursor.value);
+        }
+        cursor.continue();
+      };
+      tx.oncomplete = () => resolve(map);
+      tx.onerror = (e) => reject(e.target.error);
+      tx.onabort = (e) => reject(e.target.error || new Error("IndexedDB prefix read aborted"));
+    });
   }
 };
