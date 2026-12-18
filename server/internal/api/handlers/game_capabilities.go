@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 
 	"lite-game-go/internal/database"
 	"lite-game-go/internal/models"
@@ -30,6 +32,19 @@ type gameManifest struct {
 
 const gameManifestMaxBytes = 8192
 
+type gameManifestCacheEntry struct {
+	modTime time.Time
+	size    int64
+	value   gameManifest
+}
+
+type gameManifestCacheStore struct {
+	sync.RWMutex
+	entries map[string]gameManifestCacheEntry
+}
+
+var gameManifestCache = gameManifestCacheStore{entries: make(map[string]gameManifestCacheEntry)}
+
 // loadGameManifest 读取游戏根目录的 litegame.json。
 // 文件缺失、非目录、超限、JSON 非法或 mode 非法时返回安全的 standalone 默认值。
 func loadGameManifest(mountPath string) gameManifest {
@@ -42,17 +57,29 @@ func loadGameManifest(mountPath string) gameManifest {
 	if err != nil || !info.IsDir() {
 		return fallback
 	}
-	raw, err := os.ReadFile(filepath.Join(root, "litegame.json"))
+	manifestPath := filepath.Join(root, "litegame.json")
+	manifestInfo, statErr := os.Stat(manifestPath)
+	if statErr == nil {
+		gameManifestCache.RLock()
+		cached, ok := gameManifestCache.entries[root]
+		gameManifestCache.RUnlock()
+		if ok && cached.modTime.Equal(manifestInfo.ModTime()) && cached.size == manifestInfo.Size() {
+			return cached.value
+		}
+	}
+	raw, err := os.ReadFile(manifestPath)
 	if err != nil {
 		return fallback
 	}
 	if len(raw) > gameManifestMaxBytes {
 		log.Printf("[GameAPI] litegame.json too large for game mount %q", mountPath)
+		gameManifestCache.Store(root, manifestInfo, fallback)
 		return fallback
 	}
 	var parsed gameManifest
 	if err := json.Unmarshal(raw, &parsed); err != nil {
 		log.Printf("[GameAPI] invalid litegame.json for game mount %q: %v", mountPath, err)
+		gameManifestCache.Store(root, manifestInfo, fallback)
 		return fallback
 	}
 	features := gameDeclaredFeatures{}
@@ -71,9 +98,21 @@ func loadGameManifest(mountPath string) gameManifest {
 	case "standalone", "online", "hybrid":
 	default:
 		log.Printf("[GameAPI] unsupported mode %q in litegame.json for game mount %q", mode, mountPath)
+		gameManifestCache.Store(root, manifestInfo, fallback)
 		return fallback
 	}
-	return gameManifest{Mode: mode, Features: &features}
+	result := gameManifest{Mode: mode, Features: &features}
+	gameManifestCache.Store(root, manifestInfo, result)
+	return result
+}
+
+func (c *gameManifestCacheStore) Store(root string, info os.FileInfo, value gameManifest) {
+	if info == nil {
+		return
+	}
+	c.Lock()
+	c.entries[root] = gameManifestCacheEntry{modTime: info.ModTime(), size: info.Size(), value: value}
+	c.Unlock()
 }
 
 // GetGameCapabilities GET /api/game/:id/capabilities
