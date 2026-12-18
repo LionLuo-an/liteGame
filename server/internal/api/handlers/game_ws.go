@@ -29,6 +29,7 @@ const (
 	gameRoomCodeLength   = 6
 	gameRoomMaxPlayers   = 8
 	gameRoomTTL          = 10 * time.Minute
+	gameResumeTTL        = time.Minute
 	gameWSMessageLimit   = 64 * 1024
 	gameWSRateWindow     = time.Second
 	gameWSRateMax        = 40
@@ -144,6 +145,11 @@ type gameReadyReq struct {
 	Ready bool `json:"ready"`
 }
 
+type gameResumeReq struct {
+	Code        string `json:"code"`
+	ResumeToken string `json:"resumeToken"`
+}
+
 type gameOnlinePlayer struct {
 	UserID      uint   `json:"userId"`
 	Nickname    string `json:"nickname"`
@@ -163,6 +169,7 @@ type gameConn struct {
 	done        chan struct{}
 	closeOnce   sync.Once
 	roomCode    string
+	resumeToken string
 	ready       bool
 	inMatch     bool
 	rateWindow  time.Time
@@ -206,17 +213,19 @@ func (c *gameConn) sendJSON(v interface{}) {
 }
 
 type gameRoom struct {
-	Code        string
-	GameID      uint
-	Mode        string
-	Password    string
-	MaxPlayers  int
-	HostID      uint
-	State       string
-	Meta        json.RawMessage
-	Players     map[uint]*gameConn
-	PlayerOrder []uint
-	CreatedAt   int64
+	Code         string
+	GameID       uint
+	Mode         string
+	Password     string
+	MaxPlayers   int
+	HostID       uint
+	State        string
+	Meta         json.RawMessage
+	Players      map[uint]*gameConn
+	PlayerOrder  []uint
+	CreatedAt    int64
+	Disconnected map[uint]int64
+	ResumeTokens map[uint]string
 }
 
 // gameHubState 所有状态按 gameId 分桶：connsByGame / rooms / matchQueues。
@@ -254,7 +263,27 @@ func (h *gameHubState) cleanupExpired() {
 	defer h.mu.Unlock()
 	for gameID, rooms := range h.rooms {
 		for code, room := range rooms {
-			if len(room.Players) == 0 || now.Sub(time.UnixMilli(room.CreatedAt)) > gameRoomTTL {
+			// A disconnected seat is retained briefly so the client can resume.
+			// Remove it after the resume window, including its token and ordering entry.
+			for userID, disconnectedAt := range room.Disconnected {
+				if now.Sub(time.UnixMilli(disconnectedAt)) <= gameResumeTTL {
+					continue
+				}
+				if userID == room.HostID {
+					// A missing host cannot resume anymore, so disband the room below.
+					room.HostID = 0
+				}
+				delete(room.Players, userID)
+				delete(room.ResumeTokens, userID)
+				delete(room.Disconnected, userID)
+				for i, uid := range room.PlayerOrder {
+					if uid == userID {
+						room.PlayerOrder = append(room.PlayerOrder[:i], room.PlayerOrder[i+1:]...)
+						break
+					}
+				}
+			}
+			if len(room.Players) == 0 || room.HostID == 0 || now.Sub(time.UnixMilli(room.CreatedAt)) > gameRoomTTL {
 				for _, player := range room.Players {
 					player.roomCode = ""
 					player.ready = false
@@ -308,7 +337,14 @@ func (h *gameHubState) removeConn(c *gameConn) {
 		h.removeFromMatchQueueLocked(c)
 	}
 	if c.roomCode != "" {
-		h.leaveRoomLocked(c)
+		if room := h.findRoomLocked(c.gameID, c.roomCode); room != nil && room.Players[c.userID] == c {
+			if room.Disconnected == nil {
+				room.Disconnected = make(map[uint]int64)
+			}
+			room.Disconnected[c.userID] = time.Now().UnixMilli()
+			// 保留席位和 resumeToken，允许网络抖动后恢复。
+			h.broadcastRoomLocked(room)
+		}
 	}
 	if conns := h.connsByGame[c.gameID]; conns != nil {
 		delete(conns, c)
@@ -422,7 +458,9 @@ func gameRoomSummary(r *gameRoom) gin.H {
 func (h *gameHubState) broadcastRoomLocked(r *gameRoom) {
 	msg := map[string]interface{}{"type": "room", "data": gameRoomView(r)}
 	for _, p := range r.Players {
-		p.sendJSON(msg)
+		if p != nil {
+			p.sendJSON(msg)
+		}
 	}
 }
 
@@ -476,6 +514,10 @@ func (h *gameHubState) createRoomLocked(c *gameConn, req gameCreateRoomReq) (gin
 	if h.rooms[c.gameID] == nil {
 		h.rooms[c.gameID] = make(map[string]*gameRoom)
 	}
+	resumeToken := make([]byte, 16)
+	if _, err := rand.Read(resumeToken); err != nil {
+		return nil, "INTERNAL_ERROR", "could not allocate resume token"
+	}
 	code, ok := generateGameRoomCode(h.rooms[c.gameID])
 	if !ok {
 		return nil, "INTERNAL_ERROR", "could not allocate room code"
@@ -484,13 +526,15 @@ func (h *gameHubState) createRoomLocked(c *gameConn, req gameCreateRoomReq) (gin
 		Code: code, GameID: c.gameID, Mode: mode, Password: req.Password,
 		MaxPlayers: maxPlayers, HostID: c.userID, State: "waiting", Meta: meta,
 		Players: map[uint]*gameConn{c.userID: c}, PlayerOrder: []uint{c.userID},
-		CreatedAt: time.Now().UnixMilli(),
+		CreatedAt: time.Now().UnixMilli(), Disconnected: make(map[uint]int64), ResumeTokens: make(map[uint]string),
 	}
+	c.resumeToken = hex.EncodeToString(resumeToken)
+	room.ResumeTokens[c.userID] = c.resumeToken
 	h.rooms[c.gameID][code] = room
 	c.roomCode = code
 	c.ready = false
 	h.broadcastRoomLocked(room)
-	return gin.H{"code": code}, "", ""
+	return gin.H{"code": code, "resumeToken": c.resumeToken}, "", ""
 }
 
 func (h *gameHubState) joinRoomLocked(c *gameConn, req gameJoinRoomReq) (gin.H, string, string) {
@@ -521,8 +565,18 @@ func (h *gameHubState) joinRoomLocked(c *gameConn, req gameJoinRoomReq) (gin.H, 
 	room.PlayerOrder = append(room.PlayerOrder, c.userID)
 	c.roomCode = room.Code
 	c.ready = false
+	resumeToken := make([]byte, 16)
+	if _, err := rand.Read(resumeToken); err != nil {
+		return nil, "INTERNAL_ERROR", "could not allocate resume token"
+	}
+	c.resumeToken = hex.EncodeToString(resumeToken)
+	if room.ResumeTokens == nil {
+		room.ResumeTokens = make(map[uint]string)
+	}
+	room.ResumeTokens[c.userID] = c.resumeToken
 	view := gameRoomView(room)
 	h.broadcastRoomLocked(room)
+	view["resumeToken"] = c.resumeToken
 	return view, "", ""
 }
 
@@ -854,6 +908,30 @@ func handleGameWSMessage(client *gameConn, msg gameWSMessage) {
 		gameHub.leaveRoomLocked(client)
 		gameHub.mu.Unlock()
 		sendGameAck(client, msg.ID, true, gin.H{}, "", "")
+
+	case "room.resume":
+		var req gameResumeReq
+		if len(msg.Data) == 0 || json.Unmarshal(msg.Data, &req) != nil {
+			sendGameAck(client, msg.ID, false, nil, "INVALID_PARAM", "invalid room.resume payload")
+			return
+		}
+		code := strings.ToUpper(strings.TrimSpace(req.Code))
+		gameHub.mu.Lock()
+		room := gameHub.findRoomLocked(client.gameID, code)
+		valid := room != nil && room.ResumeTokens[client.userID] == req.ResumeToken && room.Disconnected[client.userID] > 0 && time.Since(time.UnixMilli(room.Disconnected[client.userID])) <= gameResumeTTL
+		if valid {
+			client.roomCode = room.Code
+			client.resumeToken = req.ResumeToken
+			room.Players[client.userID] = client
+			delete(room.Disconnected, client.userID)
+			view := gameRoomView(room)
+			gameHub.broadcastRoomLocked(room)
+			gameHub.mu.Unlock()
+			sendGameAck(client, msg.ID, true, view, "", "")
+		} else {
+			gameHub.mu.Unlock()
+			sendGameAck(client, msg.ID, false, nil, "RESUME_EXPIRED", "room resume token expired")
+		}
 
 	case "room.list":
 		gameHub.mu.RLock()
