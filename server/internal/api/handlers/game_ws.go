@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"log"
 	"math/big"
@@ -27,7 +28,84 @@ const (
 	gameRoomCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 	gameRoomCodeLength   = 6
 	gameRoomMaxPlayers   = 8
+	gameRoomTTL          = 10 * time.Minute
+	gameWSMessageLimit   = 64 * 1024
+	gameWSRateWindow     = time.Second
+	gameWSRateMax        = 40
+	gameWSTicketTTL      = 60 * time.Second
 )
+
+type gameWSTicket struct {
+	UserID  uint
+	GameID  uint
+	Expires time.Time
+}
+
+var gameWSTickets = struct {
+	mu      sync.Mutex
+	entries map[string]gameWSTicket
+}{entries: make(map[string]gameWSTicket)}
+
+func issueGameWSTicket(userID, gameID uint) (string, time.Time, error) {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", time.Time{}, err
+	}
+	ticket := hex.EncodeToString(buf)
+	expires := time.Now().Add(gameWSTicketTTL)
+	gameWSTickets.mu.Lock()
+	now := time.Now()
+	for key, entry := range gameWSTickets.entries {
+		if now.After(entry.Expires) {
+			delete(gameWSTickets.entries, key)
+		}
+	}
+	gameWSTickets.entries[ticket] = gameWSTicket{UserID: userID, GameID: gameID, Expires: expires}
+	gameWSTickets.mu.Unlock()
+	return ticket, expires, nil
+}
+
+func consumeGameWSTicket(ticket string, gameID uint) (uint, bool) {
+	gameWSTickets.mu.Lock()
+	defer gameWSTickets.mu.Unlock()
+	entry, ok := gameWSTickets.entries[ticket]
+	if ok {
+		delete(gameWSTickets.entries, ticket)
+	}
+	if !ok || entry.GameID != gameID || time.Now().After(entry.Expires) {
+		return 0, false
+	}
+	return entry.UserID, true
+}
+
+// IssueGameWSTicket 为 WebSocket 连接签发一次性短期票据，避免把长期 JWT 放进 ws URL。
+func IssueGameWSTicket(c *gin.Context) {
+	gameID, ok := parseGameIDParam(c)
+	if !ok {
+		return
+	}
+	var game models.Game
+	if err := database.DB.Select("id, mount_path").First(&game, gameID).Error; err != nil {
+		gameAPIError(c, http.StatusNotFound, "GAME_NOT_FOUND", "game not found")
+		return
+	}
+	manifest := loadGameManifest(game.MountPath)
+	if manifest.Mode == "standalone" || manifest.Features == nil || !manifest.Features.Netplay {
+		gameAPIError(c, http.StatusForbidden, "NETPLAY_DISABLED", "game netplay is disabled")
+		return
+	}
+	userID := c.GetUint("userID")
+	if userID == 0 {
+		gameAPIError(c, http.StatusUnauthorized, "UNAUTHORIZED", "unauthorized")
+		return
+	}
+	ticket, expires, err := issueGameWSTicket(userID, gameID)
+	if err != nil {
+		gameAPIError(c, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to issue websocket ticket")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{"ticket": ticket, "expiresAt": expires.UnixMilli()}})
+}
 
 // 独立的 WebSocket upgrader：不复用 netplayUpgrader，避免影响模拟器远程同乐。
 var gameWSUpgrader = websocket.Upgrader{
@@ -87,6 +165,8 @@ type gameConn struct {
 	roomCode    string
 	ready       bool
 	inMatch     bool
+	rateWindow  time.Time
+	rateCount   int
 }
 
 func (c *gameConn) close() {
@@ -152,6 +232,47 @@ var gameHub = &gameHubState{
 	connsByGame: make(map[uint]map[*gameConn]struct{}),
 	rooms:       make(map[uint]map[string]*gameRoom),
 	matchQueues: make(map[uint]map[string][]*gameConn),
+}
+
+func (h *gameHubState) cleanupExpired() {
+	now := time.Now()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for gameID, rooms := range h.rooms {
+		for code, room := range rooms {
+			if len(room.Players) == 0 || now.Sub(time.UnixMilli(room.CreatedAt)) > gameRoomTTL {
+				for _, player := range room.Players {
+					player.roomCode = ""
+					player.ready = false
+					player.sendJSON(map[string]interface{}{"type": "room", "data": gin.H{"code": code, "state": "expired", "disbanded": true}})
+				}
+				delete(rooms, code)
+			}
+		}
+		if len(rooms) == 0 {
+			delete(h.rooms, gameID)
+		}
+	}
+	for gameID, queues := range h.matchQueues {
+		for key, queue := range queues {
+			kept := queue[:0]
+			for _, player := range queue {
+				if player != nil && !player.isDone() && now.Sub(time.UnixMilli(player.connectedAt)) <= gameRoomTTL {
+					kept = append(kept, player)
+				} else if player != nil {
+					player.inMatch = false
+				}
+			}
+			if len(kept) == 0 {
+				delete(queues, key)
+			} else {
+				queues[key] = kept
+			}
+		}
+		if len(queues) == 0 {
+			delete(h.matchQueues, gameID)
+		}
+	}
 }
 
 // ---------- 在线 ----------
@@ -792,23 +913,46 @@ func writeGameConn(client *gameConn) {
 // WsGame GET /ws/game?gameId=<id>&token=<jwt>
 // 强制认证；连接绑定 gameId；不触碰 /ws/netplay 与 /ws/chat。
 func WsGame(c *gin.Context) {
+	gameHub.cleanupExpired()
 	gameID64, err := strconv.ParseUint(strings.TrimSpace(c.Query("gameId")), 10, 64)
 	if err != nil || gameID64 == 0 {
 		gameAPIError(c, http.StatusBadRequest, "INVALID_PARAM", "gameId is required")
 		return
 	}
 	gameID := uint(gameID64)
-	if !gameExists(gameID) {
+	var game models.Game
+	if err := database.DB.Select("id, mount_path").First(&game, gameID).Error; err != nil {
 		gameAPIError(c, http.StatusNotFound, "GAME_NOT_FOUND", "game not found")
 		return
 	}
-	tokenString, claims, _ := middleware.GetTokenFromRequest(c)
-	if tokenString == "" || claims == nil || claims.ID == 0 {
+	manifest := loadGameManifest(game.MountPath)
+	if manifest.Mode == "standalone" || manifest.Features == nil || !manifest.Features.Netplay {
+		gameAPIError(c, http.StatusForbidden, "NETPLAY_DISABLED", "game netplay is disabled")
+		return
+	}
+	var userID uint
+	ticket := strings.TrimSpace(c.Query("ticket"))
+	if ticket != "" {
+		var valid bool
+		userID, valid = consumeGameWSTicket(ticket, gameID)
+		if !valid {
+			gameAPIError(c, http.StatusUnauthorized, "UNAUTHORIZED", "websocket ticket is invalid or expired")
+			return
+		}
+	} else {
+		tokenString, claims, _ := middleware.GetTokenFromRequest(c)
+		if tokenString == "" || claims == nil || claims.ID == 0 {
+			gameAPIError(c, http.StatusUnauthorized, "UNAUTHORIZED", "valid token is required")
+			return
+		}
+		userID = claims.ID
+	}
+	if userID == 0 {
 		gameAPIError(c, http.StatusUnauthorized, "UNAUTHORIZED", "valid token is required")
 		return
 	}
 	var user models.User
-	if err := database.DB.Select("id, username, nickname, avatar").First(&user, claims.ID).Error; err != nil {
+	if err := database.DB.Select("id, username, nickname, avatar").First(&user, userID).Error; err != nil {
 		gameAPIError(c, http.StatusUnauthorized, "UNAUTHORIZED", "user not found")
 		return
 	}
@@ -823,7 +967,7 @@ func WsGame(c *gin.Context) {
 	}
 	ws.SetReadLimit(gameWSReadLimit)
 	client := &gameConn{
-		userID: claims.ID, gameID: gameID, nickname: nickname, avatar: user.Avatar,
+		userID: userID, gameID: gameID, nickname: nickname, avatar: user.Avatar,
 		connectedAt: time.Now().UnixMilli(), conn: ws,
 		send: make(chan []byte, 512), done: make(chan struct{}),
 	}
@@ -841,6 +985,20 @@ func WsGame(c *gin.Context) {
 			return
 		}
 		if msgType != websocket.TextMessage {
+			continue
+		}
+		if len(raw) > gameWSMessageLimit {
+			_ = ws.WriteJSON(map[string]interface{}{"type": "error", "error": map[string]string{"code": "PAYLOAD_TOO_LARGE", "message": "message exceeds 64KB"}})
+			continue
+		}
+		now := time.Now()
+		if now.Sub(client.rateWindow) >= gameWSRateWindow {
+			client.rateWindow = now
+			client.rateCount = 0
+		}
+		client.rateCount++
+		if client.rateCount > gameWSRateMax {
+			_ = ws.WriteJSON(map[string]interface{}{"type": "error", "error": map[string]string{"code": "RATE_LIMITED", "message": "too many websocket messages"}})
 			continue
 		}
 		var msg gameWSMessage

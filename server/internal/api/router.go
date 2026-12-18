@@ -102,6 +102,7 @@ func SetupRouter(r *gin.Engine) {
 		api.GET("/game/:id/save", handlers.GetGameSave)
 		api.PUT("/game/:id/save", handlers.PutGameSave)
 		api.GET("/game/:id/capabilities", handlers.GetGameCapabilities)
+		api.POST("/game/:id/ws-ticket", handlers.IssueGameWSTicket)
 
 		// Games
 		api.GET("/games", handlers.ListGames)
