@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
 )
 
 func GetUserProfile(c *gin.Context) {
@@ -92,7 +93,7 @@ func UpdateUser(c *gin.Context) {
 		// 如果前端显式传了空字符串，则重置为空权限数组
 		user.CategoryPermissions = "[]"
 	}
-	
+
 	// 👈 补上密码哈希与更新逻辑
 	if req.Password != "" {
 		hashed, _ := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
@@ -125,6 +126,11 @@ func DeleteUser(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete user preferences"})
 		return
 	}
+	if err := tx.Where("user_id = ?", id).Delete(&models.UserCloudGameSave{}).Error; err != nil {
+		tx.Rollback()
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete user game saves"})
+		return
+	}
 
 	// 2. 删除关联的存档备份
 	if err := tx.Where("user_id = ?", id).Delete(&models.UserSaveBackup{}).Error; err != nil {
@@ -155,101 +161,433 @@ func DeleteUser(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "User and associated saves/backups deleted successfully"})
 }
 
-// GetUserSave 获取用户的云端游戏存档（支持轻量对比检查，无需每次全量拉取）
-func GetUserSave(c *gin.Context) {
-	userID, _ := c.Get("userID")
-	var pref models.UserPreference
-	
-	// 查找该用户的全局云存档
-	if err := database.DB.Where("user_id = ? AND key = ?", userID, "cloud_save_localstorage").First(&pref).Error; err != nil {
-		// 如果没有找到，返回空对象
-		c.JSON(http.StatusOK, gin.H{
-			"_server_updated_at": 0,
-		})
-		return
-	}
+const legacyCloudSaveKey = "cloud_save_localstorage"
+const cloudSaveGlobalKey = "cloud_save_global"
+const cloudSaveUnmappedKey = "cloud_save_legacy_unmapped"
+const h5SavePrefix = "__lg_g"
 
-	// 👈 核心优化：轻量对比检查模式。客户端传入本地已知最新服务端时间戳
-	clientUpdatedAtStr := c.Query("client_updated_at")
-	if clientUpdatedAtStr != "" {
-		clientTS, err := strconv.ParseInt(clientUpdatedAtStr, 10, 64)
-		if err == nil && clientTS > 0 && pref.UpdatedAt <= clientTS {
-			// 云端无更新，毫秒级直接响应，不读大文本、不反序列化，极大节省网络与性能
-			c.JSON(http.StatusOK, gin.H{
-				"_not_modified":      true,
-				"_server_updated_at": pref.UpdatedAt,
-			})
-			return
+func cloudSaveSystemKey(key string) bool {
+	switch key {
+	case "_client_updated_at", "_server_updated_at", "_not_modified",
+		"user", "token", "app_theme", "saved_username", "recent_games_list",
+		"cache_games_list", "cache_categories_list", "cache_games_stats", "cache_categories_stats",
+		"litegame_user", "litegame_token", "litegame_app_theme", "litegame_saved_username",
+		"litegame_recent_games_list", "litegame_cache_games_list", "litegame_cache_categories_list",
+		"litegame_cache_games_stats", "litegame_cache_categories_stats", "litegame_h5_key_map",
+		"litegame_server_config", "server_config", "litegame_last_server_url", "litegame_cloud_save_server_time":
+		return true
+	default:
+		return strings.HasPrefix(key, "litegallery_")
+	}
+}
+
+func parseGameIDFromSaveKey(key string) (uint, string) {
+	var rawID, saveKey string
+	switch {
+	case strings.HasPrefix(key, h5SavePrefix):
+		parts := strings.SplitN(strings.TrimPrefix(key, h5SavePrefix), "_", 2)
+		if len(parts) == 2 {
+			rawID, saveKey = parts[0], key
+		}
+	case strings.HasPrefix(key, "litegame_save_"):
+		parts := strings.SplitN(strings.TrimPrefix(key, "litegame_save_"), "_", 2)
+		if len(parts) == 2 {
+			rawID, saveKey = parts[0], key
+		}
+	case strings.HasPrefix(key, "litegame_flash_vpad_"):
+		parts := strings.SplitN(strings.TrimPrefix(key, "litegame_flash_vpad_"), "_", 2)
+		rawID, saveKey = parts[0], key
+	}
+	id, _ := strconv.ParseUint(rawID, 10, 32)
+	return uint(id), saveKey
+}
+
+func decodeKeyMap(value interface{}) map[string]string {
+	result := make(map[string]string)
+	var parsed map[string]interface{}
+	switch v := value.(type) {
+	case string:
+		_ = json.Unmarshal([]byte(v), &parsed)
+	case map[string]interface{}:
+		parsed = v
+	}
+	for key, value := range parsed {
+		if id, ok := value.(string); ok {
+			result[key] = id
+		} else if number, ok := value.(float64); ok {
+			result[key] = strconv.FormatInt(int64(number), 10)
 		}
 	}
+	return result
+}
 
-	var saveData map[string]interface{}
-	if err := json.Unmarshal([]byte(pref.Value), &saveData); err != nil {
-		c.JSON(http.StatusOK, gin.H{})
+func splitCloudSavePayload(payload map[string]interface{}) (map[uint]map[string]interface{}, map[string]interface{}) {
+	keyMap := decodeKeyMap(payload["litegame_h5_key_map"])
+	perGame := make(map[uint]map[string]interface{})
+	global := make(map[string]interface{})
+	for key, value := range payload {
+		if cloudSaveSystemKey(key) {
+			continue
+		}
+		gameID, saveKey := parseGameIDFromSaveKey(key)
+		if gameID == 0 {
+			if id, err := strconv.ParseUint(keyMap[key], 10, 32); err == nil {
+				gameID, saveKey = uint(id), h5SavePrefix+keyMap[key]+"_"+key
+			}
+		}
+		if gameID == 0 {
+			global[key] = value
+			continue
+		}
+		if perGame[gameID] == nil {
+			perGame[gameID] = make(map[string]interface{})
+		}
+		perGame[gameID][saveKey] = value
+	}
+	return perGame, global
+}
+
+func migrateLegacyCloudSaves(userID uint) error {
+	tx := database.DB.Begin()
+	if tx.Error != nil {
+		return tx.Error
+	}
+	var legacy models.UserPreference
+	if err := tx.Where("user_id = ? AND key = ?", userID, legacyCloudSaveKey).First(&legacy).Error; err != nil {
+		tx.Rollback()
+		if err == gorm.ErrRecordNotFound {
+			return nil
+		}
+		return err
+	}
+	var payload map[string]interface{}
+	if err := json.Unmarshal([]byte(legacy.Value), &payload); err != nil {
+		tx.Rollback()
+		return err
+	}
+	perGame, global := splitCloudSavePayload(payload)
+	for gameID, data := range perGame {
+		var current models.UserCloudGameSave
+		err := tx.Where("user_id = ? AND game_id = ?", userID, gameID).First(&current).Error
+		if err == nil {
+			currentData := make(map[string]interface{})
+			if unmarshalErr := json.Unmarshal([]byte(current.DataJSON), &currentData); unmarshalErr != nil {
+				tx.Rollback()
+				return unmarshalErr
+			}
+			for key, value := range data {
+				if _, exists := currentData[key]; !exists {
+					currentData[key] = value
+				}
+			}
+			data = currentData
+		} else if err != gorm.ErrRecordNotFound {
+			tx.Rollback()
+			return err
+		}
+		encoded, marshalErr := json.Marshal(data)
+		if marshalErr != nil {
+			tx.Rollback()
+			return marshalErr
+		}
+		row := models.UserCloudGameSave{UserID: userID, GameID: gameID, DataJSON: string(encoded), UpdatedAt: legacy.UpdatedAt}
+		if err == nil {
+			err = tx.Save(&row).Error
+		} else {
+			err = tx.Create(&row).Error
+		}
+		if err != nil {
+			tx.Rollback()
+			return err
+		}
+	}
+	if len(global) > 0 {
+		encoded, _ := json.Marshal(global)
+		var current models.UserPreference
+		err := tx.Where("user_id = ? AND key = ?", userID, cloudSaveUnmappedKey).First(&current).Error
+		if err == gorm.ErrRecordNotFound {
+			if err = tx.Create(&models.UserPreference{UserID: userID, Key: cloudSaveUnmappedKey, Value: string(encoded), UpdatedAt: legacy.UpdatedAt}).Error; err != nil {
+				tx.Rollback()
+				return err
+			}
+		} else if err == nil {
+			currentGlobal := make(map[string]interface{})
+			if unmarshalErr := json.Unmarshal([]byte(current.Value), &currentGlobal); unmarshalErr != nil {
+				tx.Rollback()
+				return unmarshalErr
+			}
+			for key, value := range global {
+				if _, exists := currentGlobal[key]; !exists {
+					currentGlobal[key] = value
+				}
+			}
+			merged, _ := json.Marshal(currentGlobal)
+			current.Value = string(merged)
+			if err = tx.Save(&current).Error; err != nil {
+				tx.Rollback()
+				return err
+			}
+		} else {
+			tx.Rollback()
+			return err
+		}
+	}
+	if err := tx.Delete(&legacy).Error; err != nil {
+		tx.Rollback()
+		return err
+	}
+	if err := tx.Commit().Error; err != nil {
+		return err
+	}
+	return nil
+}
+
+func loadCloudGameSaves(userID uint, gameID uint) (map[string]interface{}, models.UserCloudGameSave, error) {
+	var row models.UserCloudGameSave
+	if err := database.DB.Where("user_id = ? AND game_id = ?", userID, gameID).First(&row).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return map[string]interface{}{}, row, nil
+		}
+		return nil, row, err
+	}
+	data := make(map[string]interface{})
+	if err := json.Unmarshal([]byte(row.DataJSON), &data); err != nil {
+		return nil, row, err
+	}
+	return data, row, nil
+}
+
+func saveCloudGameData(userID uint, gameID uint, data map[string]interface{}, updatedAt int64) error {
+	encoded, err := json.Marshal(data)
+	if err != nil {
+		return err
+	}
+	row := models.UserCloudGameSave{UserID: userID, GameID: gameID, DataJSON: string(encoded), UpdatedAt: updatedAt}
+	return database.DB.Save(&row).Error
+}
+
+func composeLegacyCloudSave(userID uint) (map[string]interface{}, int64, error) {
+	if err := migrateLegacyCloudSaves(userID); err != nil {
+		return nil, 0, err
+	}
+	result := make(map[string]interface{})
+	var rows []models.UserCloudGameSave
+	if err := database.DB.Where("user_id = ?", userID).Find(&rows).Error; err != nil {
+		return nil, 0, err
+	}
+	var latest int64
+	for _, row := range rows {
+		if row.UpdatedAt > latest {
+			latest = row.UpdatedAt
+		}
+		var data map[string]interface{}
+		if json.Unmarshal([]byte(row.DataJSON), &data) == nil {
+			for key, value := range data {
+				result[key] = value
+			}
+		}
+	}
+	var globals []models.UserPreference
+	if err := database.DB.Where("user_id = ? AND key IN ?", userID, []string{cloudSaveGlobalKey, cloudSaveUnmappedKey}).Find(&globals).Error; err != nil {
+		return nil, 0, err
+	}
+	for _, pref := range globals {
+		if pref.UpdatedAt > latest {
+			latest = pref.UpdatedAt
+		}
+		var data map[string]interface{}
+		if json.Unmarshal([]byte(pref.Value), &data) == nil {
+			for key, value := range data {
+				result[key] = value
+			}
+		}
+	}
+	return result, latest, nil
+}
+
+// GetUserSave 保留旧版整包接口，读取时由独立游戏记录重新组合旧格式。
+func GetUserSave(c *gin.Context) {
+	userID, _ := c.Get("userID")
+	uid := userID.(uint)
+	saveData, updatedAt, err := composeLegacyCloudSave(uid)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load cloud saves"})
 		return
 	}
-	
-	// 附带服务端最新更新时间戳
-	saveData["_server_updated_at"] = pref.UpdatedAt
-	
+	if clientTS, parseErr := strconv.ParseInt(c.Query("client_updated_at"), 10, 64); parseErr == nil && clientTS > 0 && updatedAt <= clientTS {
+		c.JSON(http.StatusOK, gin.H{"_not_modified": true, "_server_updated_at": updatedAt})
+		return
+	}
+	saveData["_server_updated_at"] = updatedAt
 	c.JSON(http.StatusOK, saveData)
 }
 
-// UpdateUserSave 同步本地存档到云端
+// UpdateUserSave 兼容旧客户端上传整包，并在服务端拆分为按游戏独立记录。
 func UpdateUserSave(c *gin.Context) {
 	userID, _ := c.Get("userID")
-	
-	// 接收前端传来的整个 LocalStorage 键值对
+	uid := userID.(uint)
 	var payload map[string]interface{}
 	if err := c.ShouldBindJSON(&payload); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid JSON payload"})
 		return
 	}
-
-	var clientUpdatedAt int64
-	if ts, ok := payload["_client_updated_at"].(float64); ok {
-		clientUpdatedAt = int64(ts)
+	perGame, global := splitCloudSavePayload(payload)
+	now := time.Now().UnixMilli()
+	for gameID, data := range perGame {
+		current, _, err := loadCloudGameSaves(uid, gameID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load cloud save"})
+			return
+		}
+		for key, value := range data {
+			current[key] = value
+		}
+		if err := saveCloudGameData(uid, gameID, current, now); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save cloud game data"})
+			return
+		}
 	}
+	if len(global) > 0 {
+		encoded, _ := json.Marshal(global)
+		pref := models.UserPreference{UserID: uid, Key: cloudSaveGlobalKey}
+		database.DB.Where("user_id = ? AND key = ?", uid, cloudSaveGlobalKey).First(&pref)
+		pref.Value, pref.UpdatedAt = string(encoded), now
+		if err := database.DB.Save(&pref).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save cloud preferences"})
+			return
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "Cloud saves synced", "updated_at": now})
+}
 
-	var pref models.UserPreference
-	result := database.DB.Where("user_id = ? AND key = ?", userID, "cloud_save_localstorage").First(&pref)
-	
-	// 防踩踏安全防护：若云端存档存在，且云端更新时间比客户端提交的基线更新时间晚 2 秒以上，返回 409 冲突
-	if result.Error == nil && clientUpdatedAt > 0 && pref.UpdatedAt > (clientUpdatedAt+2000) {
-		c.JSON(http.StatusConflict, gin.H{
-			"error": "Cloud save is newer than client payload",
-			"server_updated_at": pref.UpdatedAt,
-		})
+func applyCloudSaveSnapshot(userID uint, payload map[string]interface{}) error {
+	perGame, global := splitCloudSavePayload(payload)
+	now := time.Now().UnixMilli()
+	tx := database.DB.Begin()
+	if tx.Error != nil {
+		return tx.Error
+	}
+	if err := tx.Where("user_id = ?", userID).Delete(&models.UserCloudGameSave{}).Error; err != nil {
+		tx.Rollback()
+		return err
+	}
+	for gameID, data := range perGame {
+		encoded, err := json.Marshal(data)
+		if err != nil {
+			tx.Rollback()
+			return err
+		}
+		if err = tx.Create(&models.UserCloudGameSave{UserID: userID, GameID: gameID, DataJSON: string(encoded), UpdatedAt: now}).Error; err != nil {
+			tx.Rollback()
+			return err
+		}
+	}
+	encoded, err := json.Marshal(global)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+	pref := models.UserPreference{UserID: userID, Key: cloudSaveGlobalKey, Value: string(encoded), UpdatedAt: now}
+	if err = tx.Save(&pref).Error; err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit().Error
+}
+
+// ListUserGameSaves 返回已拆分的云存档，管理界面按游戏展示。
+func ListUserGameSaves(c *gin.Context) {
+	userID, _ := c.Get("userID")
+	uid := userID.(uint)
+	if err := migrateLegacyCloudSaves(uid); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Legacy cloud save migration failed"})
 		return
 	}
-
-	// 清理辅助控制字段再落盘
-	delete(payload, "_client_updated_at")
-
-	saveBytes, _ := json.Marshal(payload)
-	saveStr := string(saveBytes)
-	now := time.Now().UnixMilli()
-
-	if result.Error != nil {
-		// 不存在则创建新存档
-		pref = models.UserPreference{
-			UserID:    userID.(uint),
-			Key:       "cloud_save_localstorage",
-			Value:     saveStr,
-			UpdatedAt: now,
-		}
-		database.DB.Create(&pref)
-	} else {
-		// 存在则更新最新存档
-		pref.Value = saveStr
-		pref.UpdatedAt = now
-		database.DB.Save(&pref)
+	var rows []models.UserCloudGameSave
+	if err := database.DB.Where("user_id = ?", uid).Order("game_id asc").Find(&rows).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list game saves"})
+		return
 	}
+	result := make([]gin.H, 0, len(rows))
+	for _, row := range rows {
+		data := make(map[string]interface{})
+		if json.Unmarshal([]byte(row.DataJSON), &data) != nil {
+			continue
+		}
+		result = append(result, gin.H{"game_id": row.GameID, "data": data, "updated_at": row.UpdatedAt})
+	}
+	c.JSON(http.StatusOK, result)
+}
 
-	c.JSON(http.StatusOK, gin.H{
-		"message": "Cloud save synced successfully",
-		"updated_at": now,
-	})
+func GetUserGameSave(c *gin.Context) {
+	userID, _ := c.Get("userID")
+	gameID, err := strconv.ParseUint(c.Param("gameId"), 10, 32)
+	if err != nil || gameID == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid game ID"})
+		return
+	}
+	uid := userID.(uint)
+	if err := migrateLegacyCloudSaves(uid); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Legacy cloud save migration failed"})
+		return
+	}
+	data, row, err := loadCloudGameSaves(uid, uint(gameID))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load game save"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"game_id": uint(gameID), "data": data, "updated_at": row.UpdatedAt})
+}
+
+func UpdateUserGameSave(c *gin.Context) {
+	userID, _ := c.Get("userID")
+	gameID, err := strconv.ParseUint(c.Param("gameId"), 10, 32)
+	if err != nil || gameID == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid game ID"})
+		return
+	}
+	var request struct {
+		Data          map[string]interface{} `json:"data"`
+		BaseUpdatedAt int64                  `json:"base_updated_at"`
+	}
+	if err := c.ShouldBindJSON(&request); err != nil || request.Data == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid game save payload"})
+		return
+	}
+	uid := userID.(uint)
+	if err := migrateLegacyCloudSaves(uid); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Legacy cloud save migration failed"})
+		return
+	}
+	_, current, err := loadCloudGameSaves(uid, uint(gameID))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load game save"})
+		return
+	}
+	if request.BaseUpdatedAt > 0 && current.UpdatedAt > request.BaseUpdatedAt+2000 {
+		c.JSON(http.StatusConflict, gin.H{"error": "Cloud game save is newer", "updated_at": current.UpdatedAt})
+		return
+	}
+	now := time.Now().UnixMilli()
+	if err := saveCloudGameData(uid, uint(gameID), request.Data, now); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save game data"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"game_id": uint(gameID), "updated_at": now})
+}
+
+func DeleteUserGameSave(c *gin.Context) {
+	userID, _ := c.Get("userID")
+	gameID, err := strconv.ParseUint(c.Param("gameId"), 10, 32)
+	if err != nil || gameID == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid game ID"})
+		return
+	}
+	if err := database.DB.Where("user_id = ? AND game_id = ?", userID, uint(gameID)).Delete(&models.UserCloudGameSave{}).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete game save"})
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 // RecordPlayTime 记录游戏游玩时间（同时更新用户总时长、游戏热度和模拟器子 ROM 热度）
@@ -350,17 +688,22 @@ func CreateSaveBackup(c *gin.Context) {
 		return
 	}
 
-	// 先获取当前用户的实时云存档数据
-	var pref models.UserPreference
-	if err := database.DB.Where("user_id = ? AND key = ?", userID, "cloud_save_localstorage").First(&pref).Error; err != nil {
+	// 备份仍导出旧版兼容格式，实际云端数据按游戏独立存储。
+	snapshot, _, err := composeLegacyCloudSave(userID.(uint))
+	if err != nil || len(snapshot) == 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "No cloud save found to backup"})
+		return
+	}
+	data, err := json.Marshal(snapshot)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to serialize cloud save"})
 		return
 	}
 
 	backup := models.UserSaveBackup{
 		UserID:    userID.(uint),
 		Title:     req.Title,
-		Data:      pref.Value,
+		Data:      string(data),
 		CreatedAt: time.Now().UnixMilli(),
 	}
 
@@ -465,21 +808,14 @@ func RestoreSaveBackup(c *gin.Context) {
 		return
 	}
 
-	var pref models.UserPreference
-	result := database.DB.Where("user_id = ? AND key = ?", userID, "cloud_save_localstorage").First(&pref)
-
-	if result.Error != nil {
-		pref = models.UserPreference{
-			UserID:    userID.(uint),
-			Key:       "cloud_save_localstorage",
-			Value:     backup.Data,
-			UpdatedAt: time.Now().UnixMilli(),
-		}
-		database.DB.Create(&pref)
-	} else {
-		pref.Value = backup.Data
-		pref.UpdatedAt = time.Now().UnixMilli()
-		database.DB.Save(&pref)
+	var payload map[string]interface{}
+	if err := json.Unmarshal([]byte(backup.Data), &payload); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Backup data is invalid"})
+		return
+	}
+	if err := applyCloudSaveSnapshot(userID.(uint), payload); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to restore cloud save"})
+		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{

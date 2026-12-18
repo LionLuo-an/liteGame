@@ -67,26 +67,33 @@
         if (e.data.type === 'H5_SAVE_INJECT') {
             const { saves } = e.data;
             if (saves && typeof saves === 'object') {
-                let count = 0;
-                for (const [key, value] of Object.entries(saves)) {
-                    try {
-                        localStorage.setItem(key, value);
-                        count++;
-                    } catch (err) {}
-                }
-                console.log(`📥 [H5桥接] 已注入 ${count} 个云存档键到本地 localStorage`);
+                // 由子游戏启动时的同步存储适配层读取，避免把所有游戏存档复制进 localStorage。
+                window.__litegameH5InitialSaves = saves;
+                console.log(`📥 [H5桥接] 已准备 ${Object.keys(saves).length} 个存档键`);
             }
             // 注入完成后加载游戏
             if (!gameLoaded) {
                 gameLoaded = true;
                 lastSnapshot = takeSnapshot(); // 注入后重新拍快照
                 loadGame();
+            } else if (gameIframe) {
+                try { gameIframe.contentWindow.postMessage(e.data, '*'); } catch (err) {}
             }
+        }
+
+        if (e.data.type === 'H5_SAVE_INJECT_FAILED' && !gameLoaded) {
+            gameLoaded = true;
+            document.body.innerHTML = `<div style="color:#fff;text-align:center;padding:40px;font-size:16px;">存档恢复失败，游戏未启动。${String(e.data.message || '')}</div>`;
         }
 
         // 转发来自子 iframe（游戏）的消息给父应用
         if (gameIframe && e.source === gameIframe.contentWindow) {
             try { window.parent.postMessage(e.data, '*'); } catch (err) {}
+        }
+
+        // 把云端写入确认转给游戏，确认后游戏侧才删除已迁移的旧键。
+        if (gameIframe && e.source === window.parent) {
+            try { gameIframe.contentWindow.postMessage(e.data, '*'); } catch (err) {}
         }
     });
 
@@ -95,14 +102,14 @@
         window.parent.postMessage({ type: 'H5_BRIDGE_READY', gameId }, '*');
     } catch (err) {}
 
-    // 超时保底：如果 2 秒内父应用没有响应，直接加载游戏
-    setTimeout(() => {
-        if (!gameLoaded) {
-            gameLoaded = true;
-            console.log('⏱️ [H5桥接] 父应用未响应，直接加载游戏');
-            loadGame();
+    // 继续请求父应用完成 IndexedDB 和云端恢复。恢复未完成前不加载游戏脚本。
+    const readyRetry = setInterval(() => {
+        if (gameLoaded) {
+            clearInterval(readyRetry);
+            return;
         }
-    }, 2000);
+        try { window.parent.postMessage({ type: 'H5_BRIDGE_READY', gameId }, '*'); } catch (err) {}
+    }, 1500);
 
     function loadGame() {
         gameIframe = document.createElement('iframe');

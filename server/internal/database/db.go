@@ -56,6 +56,7 @@ func Init() {
 		&models.AIConversation{},
 		&models.AIExchange{},
 		&models.UserSaveBackup{},
+		&models.UserCloudGameSave{},
 		&models.SubGameStat{},
 		&models.GameChangeState{},
 		&models.GameScore{},

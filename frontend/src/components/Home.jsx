@@ -589,6 +589,7 @@ export default function Home() {
   const [gameErrorMessage, setGameErrorMessage] = useState("");
   const [launchingGameId, setLaunchingGameId] = useState(null);
   const [isRestoringSave, setIsRestoringSave] = useState(false);
+  const [h5SaveConflict, setH5SaveConflict] = useState(null);
 
 
 
@@ -602,6 +603,139 @@ export default function Home() {
   const isSaveDirtyRef = useRef(true); // 👈 脏标志防抖：只有本地/IndexedDB 有真正写变动时才触发序列化推送
   const cloudSaveCacheRef = useRef({}); // 👈 核心优化：内存增量存档键值对缓存，避免每次同步全盘扫描 IndexedDB 并重复做巨量 Base64 编解码
   const cloudPushTimerRef = useRef(null); // 👈 核心优化：游玩期间云推送防抖定时器
+  const h5CloudUpdatedAtRef = useRef({});
+  const h5WritePromisesRef = useRef({});
+
+  const h5SyncMetaKey = (gameId) => `__litegame_h5_sync_meta_${gameId}`;
+
+  const collectLocalH5SaveData = async (gameId) => {
+    const prefix = `__lg_g${gameId}_`;
+    const data = {};
+    const legacyKeys = [];
+    const dbEntries = await SaveDB.getAllEntries();
+    for (const [key, value] of dbEntries) {
+      if (typeof key === 'string' && key.startsWith(prefix) && typeof value === 'string') {
+        data[key] = value;
+      }
+    }
+    const keyMap = (() => {
+      try { return JSON.parse(localStorage.getItem('litegame_h5_key_map') || '{}'); } catch (e) { return {}; }
+    })();
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key) continue;
+      if (key.startsWith(prefix)) {
+        data[key] = localStorage.getItem(key);
+      } else if (String(keyMap[key]) === String(gameId) && !key.startsWith('litegame_') && !key.startsWith('litegallery_')) {
+        data[`${prefix}${key}`] = localStorage.getItem(key);
+        legacyKeys.push(key);
+      }
+    }
+    return { data, legacyKeys };
+  };
+
+  const writeH5SaveCloud = async (gameId, data, baseUpdatedAt, replaceOnConflict = false) => {
+    let response = await fetchWithAuth(`/api/user/game-saves/${gameId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data, base_updated_at: baseUpdatedAt || 0 })
+    });
+    if (response.status === 409) {
+      const latestRes = await fetchWithAuth(`/api/user/game-saves/${gameId}?_t=${Date.now()}`);
+      if (!latestRes.ok) throw new Error('读取云端游戏存档失败');
+      const latest = await latestRes.json();
+      const merged = replaceOnConflict ? data : { ...(latest.data || {}), ...data };
+      response = await fetchWithAuth(`/api/user/game-saves/${gameId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: merged, base_updated_at: latest.updated_at || 0 })
+      });
+    }
+    if (!response.ok) throw new Error(`云端存档写入失败 (${response.status})`);
+    const result = await response.json();
+    h5CloudUpdatedAtRef.current[String(gameId)] = result.updated_at || 0;
+    return result.updated_at || 0;
+  };
+
+  const prepareH5GameSaves = async (gameId, gameName = '') => {
+    const id = String(gameId);
+    const prefix = `__lg_g${id}_`;
+    const { data: localData, legacyKeys } = await collectLocalH5SaveData(id);
+    const metaKey = h5SyncMetaKey(id);
+    const meta = await SaveDB.get(metaKey) || {};
+    const cloudResponse = await fetchWithAuth(`/api/user/game-saves/${id}?_t=${Date.now()}`);
+    if (!cloudResponse.ok) throw new Error('云端存档读取失败，游戏尚未启动');
+    const cloud = await cloudResponse.json();
+    const cloudData = cloud.data || {};
+    h5CloudUpdatedAtRef.current[id] = cloud.updated_at || 0;
+
+    const localKeys = Object.keys(localData);
+    const cloudKeys = Object.keys(cloudData);
+    const localSize = new Blob([JSON.stringify(localData)]).size;
+    const cloudSize = new Blob([JSON.stringify(cloudData)]).size;
+    const sameSnapshot = localKeys.length === cloudKeys.length && localKeys.every(key => (
+      Object.prototype.hasOwnProperty.call(cloudData, key) &&
+      JSON.stringify(localData[key]) === JSON.stringify(cloudData[key])
+    ));
+    const localDominates = localKeys.length >= cloudKeys.length && localSize >= cloudSize &&
+      (localKeys.length > cloudKeys.length || localSize > cloudSize);
+    const cloudDominates = cloudKeys.length >= localKeys.length && cloudSize >= localSize &&
+      (cloudKeys.length > localKeys.length || cloudSize > localSize);
+
+    let selectedSource = localDominates ? 'local' : 'cloud';
+    if (!localDominates && !cloudDominates && !sameSnapshot) {
+      selectedSource = await new Promise(resolve => {
+        setH5SaveConflict({
+          gameId: id,
+          gameName,
+          local: { keyCount: localKeys.length, size: localSize },
+          cloud: { keyCount: cloudKeys.length, size: cloudSize },
+          resolve
+        });
+      });
+      if (!selectedSource) return null;
+    }
+
+    const selectedData = selectedSource === 'local' ? localData : cloudData;
+    const selectedKeys = Object.keys(selectedData).filter(key => key.startsWith(prefix));
+    const selectedEntries = selectedKeys.map(key => [key, selectedData[key]]);
+    const existingEntries = await SaveDB.getAllEntries();
+    const staleLocalKeys = [...existingEntries.keys()].filter(key => (
+      typeof key === 'string' && key.startsWith(prefix) && !Object.prototype.hasOwnProperty.call(selectedData, key)
+    ));
+    if (selectedEntries.length > 0) await SaveDB.batchSet(selectedEntries);
+
+    let updatedAt = cloud.updated_at || 0;
+    const localSelected = selectedSource === 'local';
+    const localDiffersFromCloud = localKeys.length !== cloudKeys.length || localSize !== cloudSize ||
+      !sameSnapshot;
+    if (localSelected && localDiffersFromCloud) {
+      updatedAt = await writeH5SaveCloud(id, selectedData, updatedAt, true);
+    }
+    if (staleLocalKeys.length > 0) await SaveDB.batchDelete(staleLocalKeys);
+    await SaveDB.set(metaKey, { dirty: false, serverUpdatedAt: updatedAt });
+    for (let index = localStorage.length - 1; index >= 0; index--) {
+      const key = localStorage.key(index);
+      if (key && key.startsWith(prefix)) localStorage.removeItem(key);
+    }
+    // 所选整份数据已在 IndexedDB 落盘，且云端也已确认或原本就是来源，再移除旧键副本。
+    legacyKeys.forEach(key => localStorage.removeItem(key));
+    return selectedData;
+  };
+
+  const pushH5GameSaves = async (gameId) => {
+    const id = String(gameId);
+    await h5WritePromisesRef.current[id];
+    const { data } = await collectLocalH5SaveData(id);
+    if (Object.keys(data).length === 0) return;
+    const updatedAt = await writeH5SaveCloud(id, data, h5CloudUpdatedAtRef.current[id] || 0);
+    await SaveDB.set(h5SyncMetaKey(id), { dirty: false, serverUpdatedAt: updatedAt });
+  };
+
+  const waitForH5LocalWrites = async (gameId) => {
+    const pending = h5WritePromisesRef.current[String(gameId)];
+    if (pending) await pending;
+  };
 
   // 👈 新增：模拟器 iframe Ref 及其控制方法
   const gameIframeRef = useRef(null);
@@ -655,9 +789,9 @@ export default function Home() {
       })();
 
       // 3. 云存档改为后台低优先级空闲调度：让出宝贵的前排网络通道给分类、列表与封面图片
-      // 👈 核心体验优化：如果本地之前已经完成过同步，直接标记为就绪，点击游戏零延迟秒开！
-      const hasLocalSyncedBefore = !!localStorage.getItem('litegame_cloud_save_server_time');
-      cloudSyncReadyRef.current = hasLocalSyncedBefore;
+      // 云端时间戳只能说明曾经同步过，不能证明当前设备/存储中的存档已恢复。
+      // 启动时先保持未就绪，避免 H5 游戏在后台云拉取完成前读取空存档。
+      cloudSyncReadyRef.current = false;
       let syncStarted = false;
       const startSync = () => {
         if (syncStarted) return cloudSyncPromiseRef.current;
@@ -792,7 +926,7 @@ export default function Home() {
 
   const collectCloudSavePayload = useCallback(async () => {
     // 👈 核心性能优化：优先使用增量内存缓存，避免游玩期间每次都全盘拉取并 Base64 编码几十个游戏的大存档
-    const data = { ...(cloudSaveCacheRef.current || {}) };
+    const data = Object.fromEntries(Object.entries(cloudSaveCacheRef.current || {}).filter(([key]) => !key.startsWith('__lg_g')));
     const ignoreKeys = [
       'litegame_app_theme',
       'litegame_saved_username',
@@ -821,7 +955,7 @@ export default function Home() {
 
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key && !key.startsWith('litegallery_') && !ignoreKeys.includes(key)) {
+      if (key && !key.startsWith('litegallery_') && !key.startsWith('__lg_g') && !ignoreKeys.includes(key)) {
         data[key] = localStorage.getItem(key);
       }
     }
@@ -830,7 +964,7 @@ export default function Home() {
     if (Object.keys(cloudSaveCacheRef.current || {}).length === 0) {
       const dbEntries = await SaveDB.getAllEntries();
       for (const [key, dbValue] of dbEntries) {
-        if (!(typeof key === 'string') || key.startsWith('litegallery_') || ignoreKeys.includes(key)) continue;
+        if (!(typeof key === 'string') || key.startsWith('litegallery_') || key.startsWith('__lg_g') || key.startsWith('__litegame_h5_sync_meta_') || ignoreKeys.includes(key)) continue;
 
         if (key.startsWith('litegame_save_')) {
           const bytes = normalizeSaveBytes(dbValue);
@@ -892,7 +1026,12 @@ export default function Home() {
           const data = cleanAndMigrateCloudSave(rawData);
           cloudSaveCacheRef.current = { ...data };
           const saveEntries = [];
+          const h5Entries = [];
           for (const key in data) {
+            if (key.startsWith('__lg_g')) {
+              h5Entries.push([key, data[key]]);
+              continue;
+            }
             try {
               localStorage.setItem(key, data[key]);
             } catch (e) { }
@@ -905,8 +1044,8 @@ export default function Home() {
               } catch (e) { }
             }
           }
-          if (saveEntries.length > 0) {
-            await SaveDB.batchSet(saveEntries);
+          if (saveEntries.length > 0 || h5Entries.length > 0) {
+            await SaveDB.batchSet([...saveEntries, ...h5Entries]);
           }
           lastSyncHash.current = JSON.stringify(data);
           console.log(`✅ 云端存档已成功增量同步至本地 (${saveEntries.length} 个模拟器存档 + ${Object.keys(data).length} 个存储键)`);
@@ -960,69 +1099,38 @@ export default function Home() {
   // 智能跟踪 H5 游戏游玩期间产生的 localStorage 存档键名与游戏 ID 映射
   useEffect(() => {
     let interval;
-    // 👈 核心修复：仅在游玩 H5 网页游戏时才需要跟踪 localStorage 动态键名！
-    // 模拟器类游戏 (GBA/NDS/NES/PS1 等) 存档统一由专门 saveKey 接管，严禁在此处进行 5 秒高频轮询！
+    // H5 存档通过内存存储桥直达 IndexedDB，按游戏独立同步，不再轮询整份 localStorage。
     if (playingGame && isH5GameType(playingGame)) {
       const gameId = playingGame.id.toString();
-      const trackH5Keys = () => {
-        try {
-          const ignoreKeys = [
-            'litegame_app_theme', 'litegame_saved_username', 'litegame_user', 'litegame_token',
-            'litegame_cache_games_list', 'litegame_cache_categories_list', 'litegame_cache_games_stats', 'litegame_cache_categories_stats',
-            'litegame_recent_games_list', 'litegame_h5_key_map', 'litegame_server_config', 'server_config', 'litegame_last_server_url', 'litegame_cloud_save_server_time',
-            'user', 'token', 'app_theme', 'saved_username', 'cache_games_list', 'cache_categories_list', 'cache_games_stats', 'cache_categories_stats', 'recent_games_list'
-          ];
-          const keyMapStr = localStorage.getItem('litegame_h5_key_map');
-          const keyMap = keyMapStr ? JSON.parse(keyMapStr) : {};
-          let changed = false;
-
-          // 新式键自带 __lg_g<ID>_ 前缀，归属可直接由键名推导，无需写入映射表；
-          // 同时清除历史版本写入的带前缀映射项，避免映射表随存档增长占满 localStorage。
-          Object.keys(keyMap).forEach(key => {
-            if (key.startsWith('__lg_g')) {
-              delete keyMap[key];
-              changed = true;
-            }
-          });
-
-          for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i);
-            if (k && !k.startsWith('litegallery_') && !k.startsWith('litegame_save_') && !k.startsWith('__lg_g') && !ignoreKeys.includes(k)) {
-              if (keyMap[k] !== gameId) {
-                keyMap[k] = gameId;
-                changed = true;
-              }
-            }
-          }
-          if (changed) {
-            safeSetLocalStorage('litegame_h5_key_map', JSON.stringify(keyMap));
-            isSaveDirtyRef.current = true;
-          }
-        } catch (e) { }
-      };
-
-      trackH5Keys();
       interval = setInterval(() => {
-        pushLocalToCloud();
-        trackH5Keys();
-      }, 30000); // 👈 从 5 秒放宽至 30 秒，极大减轻主线程压力
+        pushH5GameSaves(gameId).catch(error => console.warn('H5 云存档稍后重试', error));
+      }, 30000);
     }
     return () => {
       if (interval) clearInterval(interval);
     };
-  }, [playingGame, pushLocalToCloud]);
+  }, [playingGame]);
 
   useEffect(() => {
     const handleStorage = () => {
       isSaveDirtyRef.current = true;
     };
-    const handleVisibility = () => {
+    const handleVisibility = async () => {
       if (document.visibilityState === 'hidden' && playingGame) {
         if (cloudPushTimerRef.current) {
           clearTimeout(cloudPushTimerRef.current);
           cloudPushTimerRef.current = null;
         }
-        pushLocalToCloud(true);
+        if (isH5GameType(playingGame)) {
+          try {
+            await waitForH5LocalWrites(playingGame.id);
+            await pushH5GameSaves(playingGame.id);
+          } catch (error) {
+            console.warn('H5 存档将在下次启动时继续同步', error);
+          }
+        } else {
+          pushLocalToCloud(true);
+        }
       }
     };
     window.addEventListener('storage', handleStorage);
@@ -1187,17 +1295,27 @@ export default function Home() {
 
     try {
       if (!cloudSyncReadyRef.current) {
-        // 👈 核心优化：冷启动首次云存档拉取等待保护 (最多等待 2500ms，完成即开)
-        // 确保存档真正落地到 IndexedDB 再加载游戏内核，杜绝抢跑进游戏导致读档为空！
+        // 等待云端恢复流程结束后再挂载游戏，确保 H5 桥接页和模拟器都能读到已恢复的存档。
         setIsRestoringSave(true);
         try {
           const syncTask = triggerCloudSyncRef.current
             ? triggerCloudSyncRef.current()
             : cloudSyncPromiseRef.current;
-          await Promise.race([
-            syncTask,
-            new Promise(resolve => setTimeout(resolve, 2500))
-          ]);
+          await syncTask;
+        } finally {
+          setIsRestoringSave(false);
+        }
+      }
+
+      if (isH5GameType(game)) {
+        setIsRestoringSave(true);
+        try {
+          const restoredSaves = await prepareH5GameSaves(game.id, game.name);
+          if (!restoredSaves) return;
+        } catch (error) {
+          setGameLoadError(true);
+          setGameErrorMessage(error.message || '云存档恢复失败，游戏未启动');
+          return;
         } finally {
           setIsRestoringSave(false);
         }
@@ -1285,6 +1403,14 @@ export default function Home() {
     const startTime = playStartTime.current;
     const shouldFlushEmulatorSave = currentGame && !isH5GameType(currentGame);
 
+    if (currentGame && isH5GameType(currentGame)) {
+      try {
+        await waitForH5LocalWrites(currentGame.id);
+      } catch (err) {
+        console.warn('H5 本地存档写入尚未完成，保留页面数据并继续关闭', err);
+      }
+    }
+
     if (shouldFlushEmulatorSave) {
       try {
         const iframeWindow = gameIframeRef.current?.contentWindow;
@@ -1367,8 +1493,12 @@ export default function Home() {
       }
     }, 50);
 
-    // 3. 在后台静默执行云同步（去掉了 await，不再阻塞 UI，force=true 确保关闭时必上云）
-    pushLocalToCloud(true);
+    // 3. H5 存档按游戏独立同步，其他游戏继续走兼容整包接口。
+    if (currentGame && isH5GameType(currentGame)) {
+      pushH5GameSaves(currentGame.id).catch(error => console.error('H5 云存档同步失败', error));
+    } else {
+      pushLocalToCloud(true);
+    }
 
     // 4. 在后台静默计算并上报游玩时间
     if (startTime && currentGame) {
@@ -1544,7 +1674,7 @@ export default function Home() {
           try { localStorage.setItem(saveKey, base64); } catch (err) {}
           try {
             const bytes = base64ToUint8(base64);
-            if (bytes) SaveDB.set(saveKey, bytes);
+            if (bytes) SaveDB.set(saveKey, bytes).catch(err => console.warn('模拟器本地存档写入失败', err));
           } catch (err) {}
         }
         isSaveDirtyRef.current = true;
@@ -1629,58 +1759,54 @@ export default function Home() {
       else if (e.data.type === 'H5_BRIDGE_READY') {
         const { gameId } = e.data;
         if (gameId && e.source) {
-          try {
-            const saves = {};
-            const keyMapStr = localStorage.getItem('litegame_h5_key_map');
-            const keyMap = keyMapStr ? JSON.parse(keyMapStr) : {};
-            const seenKeys = new Set();
-            const isolatedPrefix = `__lg_g${gameId}_`;
-            // 收集属于该游戏的旧式无前缀 localStorage 键
-            for (const [key, gid] of Object.entries(keyMap)) {
-              if (String(gid) === String(gameId)) {
-                const val = localStorage.getItem(key);
-                if (val !== null) {
-                  saves[key] = val;
-                  seenKeys.add(key);
-                }
-              }
+          (async () => {
+            try {
+              const game = games.find(item => String(item.id) === String(gameId));
+              const saves = await prepareH5GameSaves(gameId, game?.name || 'H5 游戏');
+              if (!saves) throw new Error('存档选择已取消，游戏未启动');
+              e.source.postMessage({ type: 'H5_SAVE_INJECT', gameId: String(gameId), saves }, '*');
+              console.log(`📤 [H5桥接] 已在启动游戏前恢复 ${Object.keys(saves).length} 个存档键`);
+            } catch (err) {
+              e.source.postMessage({ type: 'H5_SAVE_INJECT_FAILED', message: err.message || '云存档恢复失败' }, '*');
             }
-            // 新式隔离键直接按前缀扫描，不依赖映射表
-            for (let i = 0; i < localStorage.length; i++) {
-              const key = localStorage.key(i);
-              if (key && key.startsWith(isolatedPrefix) && !seenKeys.has(key)) {
-                const val = localStorage.getItem(key);
-                if (val !== null) saves[key] = val;
-              }
-            }
-            // 同时注入 h5_key_map 本身，以便桥接页维护映射
-            saves['litegame_h5_key_map'] = JSON.stringify(keyMap);
-            e.source.postMessage({ type: 'H5_SAVE_INJECT', saves }, '*');
-            console.log(`📤 [H5桥接] 已向游戏 ${gameId} 注入 ${Object.keys(saves).length} 个云存档键`);
-          } catch (err) {}
+          })();
         }
       }
       // 3. H5 桥接页上报存档变更：同步到主应用的 localStorage 和云缓存
       else if (e.data.type === 'H5_SAVE_UPDATED') {
         const { gameId: gid, changes } = e.data;
         if (changes && typeof changes === 'object') {
-          const keyMapStr = localStorage.getItem('litegame_h5_key_map');
-          const keyMap = keyMapStr ? JSON.parse(keyMapStr) : {};
-          let mapChanged = false;
-          for (const [key, value] of Object.entries(changes)) {
-            safeSetLocalStorage(key, value);
-            cloudSaveCacheRef.current[key] = value;
-            if (!key.startsWith('__lg_g') && gid && keyMap[key] !== String(gid)) {
-              keyMap[key] = String(gid);
-              mapChanged = true;
+          if (!gid) return;
+          const id = String(gid);
+          const operations = Object.entries(changes).map(([key, value]) => () => {
+            if (!key.startsWith(`__lg_g${id}_`)) return Promise.resolve();
+            if (value === null) {
+              delete cloudSaveCacheRef.current[key];
+              return SaveDB.delete(key);
             }
+            cloudSaveCacheRef.current[key] = value;
+            return SaveDB.set(key, String(value));
+          });
+          const previousWrite = h5WritePromisesRef.current[id] || Promise.resolve();
+          const currentWrite = previousWrite.catch(() => {}).then(async () => {
+            await Promise.all(operations.map(operation => operation()));
+            const meta = await SaveDB.get(h5SyncMetaKey(id)) || {};
+            await SaveDB.set(h5SyncMetaKey(id), { ...meta, dirty: true });
+          });
+          h5WritePromisesRef.current[id] = currentWrite;
+          const migrationKeys = Array.isArray(e.data.migrationKeys) ? e.data.migrationKeys : [];
+          if (migrationKeys.length > 0) {
+            currentWrite.then(() => pushH5GameSaves(id)).then(() => {
+              e.source.postMessage({
+                type: 'H5_SAVE_PERSISTED',
+                keys: migrationKeys.map(key => `__lg_g${id}_${key}`)
+              }, '*');
+            }).catch(error => console.warn('旧版 H5 存档迁移尚未确认，保留旧数据', error));
           }
-          if (mapChanged) {
-            safeSetLocalStorage('litegame_h5_key_map', JSON.stringify(keyMap));
-          }
-          isSaveDirtyRef.current = true;
           if (cloudPushTimerRef.current) clearTimeout(cloudPushTimerRef.current);
-          cloudPushTimerRef.current = setTimeout(() => { pushLocalToCloud(); }, 30000);
+          cloudPushTimerRef.current = setTimeout(() => {
+            pushH5GameSaves(id).catch(error => console.warn('H5 云存档稍后重试', error));
+          }, 30000);
         }
       }
     };
@@ -1712,7 +1838,7 @@ export default function Home() {
       ? `/emulator/ruffle.html${tokenQuery}${separator}id=${playingGame.id}&type=FLASH&isMobile=${gameMobile}&isLandscape=${isLandscapeGame}${serverParam}&${cacheBuster}`
       : isEmulator
         ? `/emulator/emulatorjs.html${tokenQuery}${separator}id=${playingGame.id}&type=${rawType}&isMobile=${gameMobile}&isLandscape=${isLandscapeGame}${serverParam}&${cacheBuster}`
-        : `/play/${playingGame.id}/index.html${tokenQuery}${separator}${cacheBuster}`;
+        : `/h5-bridge.html${tokenQuery}${separator}game=${playingGame.id}&${cacheBuster}`;
 
     // 👈 核心架构修复：
     // 模拟器/Flash 引擎与 WASM 核心已完整打包内置在安卓 APK (assets/public/emulator) 中，
@@ -2210,6 +2336,51 @@ export default function Home() {
           </div>
         )}
       </main>
+      {h5SaveConflict && (
+        <div className="fixed inset-0 z-[400] bg-black/70 backdrop-blur-sm flex items-center justify-center p-5">
+          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#1C1C1E] text-gray-900 dark:text-white border border-black/5 dark:border-white/10 shadow-2xl overflow-hidden">
+            <div className="p-5 border-b border-black/5 dark:border-white/10">
+              <h3 className="text-lg font-black">选择《{h5SaveConflict.gameName}》的存档</h3>
+              <p className="mt-2 text-xs leading-5 text-gray-500 dark:text-gray-400">
+                本地和云端存档的键位数与大小无法判断哪份更完整。请选择一整份存档，所选存档会替换另一侧的数据，不会合并两边的键。
+              </p>
+            </div>
+            <div className="p-5 space-y-3">
+              {[
+                ['local', '使用本地存档', h5SaveConflict.local],
+                ['cloud', '使用云端存档', h5SaveConflict.cloud]
+              ].map(([source, label, details]) => (
+                <button
+                  key={source}
+                  onClick={() => {
+                    const resolve = h5SaveConflict.resolve;
+                    setH5SaveConflict(null);
+                    resolve(source);
+                  }}
+                  className="w-full rounded-xl border border-black/10 dark:border-white/10 p-4 text-left hover:border-indigo-500 hover:bg-indigo-500/5 transition-colors"
+                >
+                  <span className="block text-sm font-bold">{label}</span>
+                  <span className="block mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    {details.keyCount.toLocaleString()} 个键 · {details.size >= 1024 * 1024
+                      ? `${(details.size / (1024 * 1024)).toFixed(2)} MB`
+                      : `${(details.size / 1024).toFixed(1)} KB`}
+                  </span>
+                </button>
+              ))}
+              <button
+                onClick={() => {
+                  const resolve = h5SaveConflict.resolve;
+                  setH5SaveConflict(null);
+                  resolve(null);
+                }}
+                className="w-full py-3 rounded-xl bg-gray-100 dark:bg-white/5 text-sm font-bold text-gray-600 dark:text-gray-300"
+              >
+                取消并返回
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* 👈 新增：最近游玩弹窗 (适配了移动端底部弹出和 PC 端居中) */}
       {isRecentModalOpen && (
         <div

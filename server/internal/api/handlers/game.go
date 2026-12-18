@@ -371,11 +371,185 @@ func serveIsolatedGameHTML(c *gin.Context, gameID string, filePath string) {
 
     // 2. LocalStorage & SessionStorage 命名空间隔离沙箱
     var rawLocalStorageSet = null;
+    var rawLocalStorageGet = null;
+    var rawLocalStorageRemove = null;
+    var rawLocalStorage = null;
+    var volatileLocalStorage = Object.create(null);
+    var pendingLegacyMigration = Object.create(null);
     try {
         if (window.localStorage && window.localStorage.setItem) {
+            rawLocalStorage = window.localStorage;
             rawLocalStorageSet = window.localStorage.setItem.bind(window.localStorage);
+            rawLocalStorageGet = window.localStorage.getItem.bind(window.localStorage);
+            rawLocalStorageRemove = window.localStorage.removeItem.bind(window.localStorage);
         }
     } catch (e) {}
+
+    // 通过桥接页预装的键值先进入同步内存视图，游戏脚本执行前已完成云端和主应用 IndexedDB 恢复。
+    try {
+        var injectedSaves = window.parent && window.parent.__litegameH5InitialSaves;
+        if (injectedSaves && typeof injectedSaves === 'object') {
+            for (var injectedKey in injectedSaves) {
+                if (!Object.prototype.hasOwnProperty.call(injectedSaves, injectedKey)) continue;
+                var localKey = injectedKey.indexOf(STORAGE_PREFIX) === 0
+                    ? injectedKey.substring(STORAGE_PREFIX.length)
+                    : injectedKey;
+                volatileLocalStorage[localKey] = String(injectedSaves[injectedKey]);
+            }
+        }
+    } catch (e) {}
+
+    function virtualLocalKeys() {
+        var keys = Object.keys(volatileLocalStorage);
+        if (rawLocalStorageGet && rawLocalStorage) {
+            for (var i = 0; i < rawLocalStorage.length; i++) {
+                var key = rawLocalStorage.key(i);
+                if (key && key.indexOf(STORAGE_PREFIX) === 0) {
+                    var cleanKey = key.substring(STORAGE_PREFIX.length);
+                    if (keys.indexOf(cleanKey) === -1) keys.push(cleanKey);
+                }
+            }
+        }
+        return keys;
+    }
+
+    function notifyParentSaveChange(key, value, migrationKey) {
+        try {
+            if (window.parent && window.parent !== window) {
+                var changes = {};
+                changes[STORAGE_PREFIX + key] = value;
+                window.parent.postMessage({
+                    type: 'H5_SAVE_UPDATED',
+                    gameId: GAME_ID,
+                    changes: changes,
+                    migrationKeys: migrationKey ? [migrationKey] : []
+                }, '*');
+            }
+        } catch (e) {}
+    }
+
+    function createVirtualLocalStorage(storage) {
+        var origGet = storage.getItem.bind(storage);
+        var origSet = storage.setItem.bind(storage);
+        var origRemove = storage.removeItem.bind(storage);
+        var origClear = storage.clear.bind(storage);
+        var origKey = storage.key.bind(storage);
+        function getItem(key) {
+            key = String(key);
+            if (Object.prototype.hasOwnProperty.call(volatileLocalStorage, key)) return volatileLocalStorage[key];
+            var isolated = origGet(STORAGE_PREFIX + key);
+            if (isolated !== null) {
+                volatileLocalStorage[key] = isolated;
+                return isolated;
+            }
+            var oldValue = origGet(key);
+            if (oldValue !== null) {
+                volatileLocalStorage[key] = oldValue;
+                pendingLegacyMigration[key] = true;
+                notifyParentSaveChange(key, oldValue, key);
+                return oldValue;
+            }
+            return null;
+        }
+        function setItem(key, value) {
+            key = String(key);
+            value = String(value);
+            volatileLocalStorage[key] = value;
+            // 独立打开时保留原生持久化；嵌入大厅时由主应用 IndexedDB 和云端作为持久层。
+            if (!window.parent || window.parent === window) {
+                origSet(STORAGE_PREFIX + key, value);
+            }
+            notifyParentSaveChange(key, value, null);
+        }
+        function removeItem(key) {
+            key = String(key);
+            delete volatileLocalStorage[key];
+            delete pendingLegacyMigration[key];
+            try { origRemove(STORAGE_PREFIX + key); } catch (e) {}
+            try { origRemove(key); } catch (e) {}
+            notifyParentSaveChange(key, null, null);
+        }
+        function clear() {
+            var changes = {};
+            virtualLocalKeys().forEach(function(key) {
+                changes[STORAGE_PREFIX + key] = null;
+                delete volatileLocalStorage[key];
+            });
+            for (var i = storage.length - 1; i >= 0; i--) {
+                var key = origKey(i);
+                if (key && key.indexOf(STORAGE_PREFIX) === 0) origRemove(key);
+            }
+            if (!window.parent || window.parent === window) {
+                try { origClear(); } catch (e) {}
+            }
+            try {
+                if (window.parent && window.parent !== window) {
+                    window.parent.postMessage({ type: 'H5_SAVE_UPDATED', gameId: GAME_ID, changes: changes }, '*');
+                }
+            } catch (e) {}
+        }
+        function key(index) {
+            var keys = virtualLocalKeys();
+            return keys[index] === undefined ? null : keys[index];
+        }
+        try {
+            return new Proxy(storage, {
+                get: function(target, property) {
+                    if (property === 'getItem') return getItem;
+                    if (property === 'setItem') return setItem;
+                    if (property === 'removeItem') return removeItem;
+                    if (property === 'clear') return clear;
+                    if (property === 'key') return key;
+                    if (property === 'length') return virtualLocalKeys().length;
+                    if (typeof property === 'string' && !(property in target)) return getItem(property);
+                    return Reflect.get(target, property, target);
+                },
+                set: function(target, property, value) {
+                    if (typeof property === 'string' && !(property in target)) {
+                        setItem(property, value);
+                        return true;
+                    }
+                    return Reflect.set(target, property, value, target);
+                },
+                ownKeys: function() { return virtualLocalKeys(); },
+                has: function(target, property) {
+                    return typeof property === 'string' && (property in target || Object.prototype.hasOwnProperty.call(volatileLocalStorage, property));
+                },
+                getOwnPropertyDescriptor: function(target, property) {
+                    if (typeof property === 'string' && Object.prototype.hasOwnProperty.call(volatileLocalStorage, property)) {
+                        return { configurable: true, enumerable: true, writable: true, value: volatileLocalStorage[property] };
+                    }
+                    return Object.getOwnPropertyDescriptor(target, property);
+                }
+            });
+        } catch (e) {
+            storage.getItem = getItem;
+            storage.setItem = setItem;
+            storage.removeItem = removeItem;
+            storage.clear = clear;
+            storage.key = key;
+            return storage;
+        }
+    }
+
+    var virtualStorageInstalled = false;
+    try {
+        var virtualStorage = createVirtualLocalStorage(window.localStorage);
+        Object.defineProperty(window, 'localStorage', { configurable: true, value: virtualStorage });
+        virtualStorageInstalled = true;
+    } catch (e) {}
+
+    window.addEventListener('message', function(event) {
+        if (event.data && event.data.type === 'H5_SAVE_PERSISTED') {
+            (event.data.keys || []).forEach(function(key) {
+                var original = key.indexOf(STORAGE_PREFIX) === 0 ? key.substring(STORAGE_PREFIX.length) : key;
+                if (pendingLegacyMigration[original]) {
+                    try { rawLocalStorageRemove(original); } catch (e) {}
+                    delete pendingLegacyMigration[original];
+                }
+            });
+        }
+    });
 
     function wrapStorage(storage, isLocal) {
         if (!storage) return;
@@ -386,15 +560,35 @@ func serveIsolatedGameHTML(c *gin.Context, gameID string, filePath string) {
         var origKey = storage.key.bind(storage);
 
         storage.getItem = function(k) {
+            if (isLocal && Object.prototype.hasOwnProperty.call(volatileLocalStorage, k)) {
+                return volatileLocalStorage[k];
+            }
             var val = origGet(STORAGE_PREFIX + k);
             if (val !== null && val !== undefined) {
+                if (isLocal) volatileLocalStorage[k] = val;
+                // 清理由旧迁移留下的完全相同副本，保留内容不同的历史键以免误删其他数据。
+                if (isLocal) {
+                    try {
+                        if (origGet(k) === val) origRemove(k);
+                    } catch (e) {}
+                }
                 return val;
             }
             // 核心历史兼容: 若带隔离前缀的键不存在, 无缝回退读取升级前的历史老存档!
             var oldVal = origGet(k);
             if (oldVal !== null && oldVal !== undefined) {
+                if (isLocal) {
+                    volatileLocalStorage[k] = oldVal;
+                    pendingLegacyMigration[k] = true;
+                    notifyParentSaveChange(k, oldVal, k);
+                    return oldVal;
+                }
                 // 自动平滑迁移为当前游戏的专属隔离键, 实现历史存档无缝继承
-                try { origSet(STORAGE_PREFIX + k, oldVal); } catch (e) {}
+                // 只有隔离副本成功落盘后才删除旧键，避免大存档在迁移期间重复占用配额。
+                try {
+                    origSet(STORAGE_PREFIX + k, oldVal);
+                    origRemove(k);
+                } catch (e) {}
                 return oldVal;
             }
             return null;
@@ -402,7 +596,19 @@ func serveIsolatedGameHTML(c *gin.Context, gameID string, filePath string) {
         storage.setItem = function(k, v) {
             var strVal = String(v);
             var isolatedKey = STORAGE_PREFIX + k;
-            origSet(isolatedKey, strVal);
+            if (isLocal && window.parent && window.parent !== window) {
+                volatileLocalStorage[k] = strVal;
+                notifyParentSaveChange(k, strVal, null);
+                return;
+            }
+            try {
+                origSet(isolatedKey, strVal);
+                if (isLocal) delete volatileLocalStorage[k];
+            } catch (err) {
+                // localStorage 配额耗尽时保留当前会话数据，并继续交给父应用写入云存档。
+                if (!isLocal) throw err;
+                volatileLocalStorage[k] = strVal;
+            }
             if (!isLocal) return;
             try {
                 if (window.parent && window.parent !== window) {
@@ -417,10 +623,16 @@ func serveIsolatedGameHTML(c *gin.Context, gameID string, filePath string) {
             } catch (e) {}
         };
         storage.removeItem = function(k) {
+            if (isLocal) {
+                delete volatileLocalStorage[k];
+                delete pendingLegacyMigration[k];
+            }
             origRemove(STORAGE_PREFIX + k);
             try { origRemove(k); } catch (e) {}
+            if (isLocal) notifyParentSaveChange(k, null, null);
         };
         storage.key = function(index) {
+            if (isLocal) return virtualLocalKeys()[index] === undefined ? null : virtualLocalKeys()[index];
             var count = 0;
             for (var i = 0; i < storage.length; i++) {
                 var rawKey = origKey(i);
@@ -434,6 +646,23 @@ func serveIsolatedGameHTML(c *gin.Context, gameID string, filePath string) {
             return null;
         };
         storage.clear = function() {
+            if (isLocal) {
+                var clearChanges = {};
+                virtualLocalKeys().forEach(function(key) {
+                    clearChanges[STORAGE_PREFIX + key] = null;
+                    delete volatileLocalStorage[key];
+                });
+                for (var clearIndex = storage.length - 1; clearIndex >= 0; clearIndex--) {
+                    var clearKey = origKey(clearIndex);
+                    if (clearKey && clearKey.indexOf(STORAGE_PREFIX) === 0) origRemove(clearKey);
+                }
+                try {
+                    if (window.parent && window.parent !== window) {
+                        window.parent.postMessage({ type: 'H5_SAVE_UPDATED', gameId: GAME_ID, changes: clearChanges }, '*');
+                    }
+                } catch (e) {}
+                return;
+            }
             var keysToRemove = [];
             for (var i = 0; i < storage.length; i++) {
                 var rawKey = origKey(i);
@@ -446,7 +675,10 @@ func serveIsolatedGameHTML(c *gin.Context, gameID string, filePath string) {
             }
         };
     }
-    try { wrapStorage(window.localStorage, true); } catch (e) {}
+    // localStorage 使用上面的同步内存适配层，sessionStorage 继续使用浏览器原生存储。
+    if (!virtualStorageInstalled) {
+        try { wrapStorage(rawLocalStorage, true); } catch (e) {}
+    }
     try { wrapStorage(window.sessionStorage, false); } catch (e) {}
 
     // 3. 跨域父应用云存档握手与注入 (针对 Capacitor 安卓端跨域 iframe)
@@ -459,12 +691,12 @@ func serveIsolatedGameHTML(c *gin.Context, gameID string, filePath string) {
     window.addEventListener('message', function(e) {
         if (e.data && e.data.type === 'H5_SAVE_INJECT' && e.data.saves) {
             var saves = e.data.saves;
-            if (typeof saves === 'object' && rawLocalStorageSet) {
+            if (typeof saves === 'object') {
                 for (var k in saves) {
                     if (!Object.prototype.hasOwnProperty.call(saves, k)) continue;
                     try {
-                        var targetKey = (k.indexOf(STORAGE_PREFIX) === 0) ? k : (STORAGE_PREFIX + k);
-                        rawLocalStorageSet(targetKey, saves[k]);
+                        var localKey = (k.indexOf(STORAGE_PREFIX) === 0) ? k.substring(STORAGE_PREFIX.length) : k;
+                        volatileLocalStorage[localKey] = String(saves[k]);
                     } catch (err) {}
                 }
             }

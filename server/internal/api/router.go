@@ -65,12 +65,12 @@ func SetupRouter(r *gin.Engine) {
 		c.Header("Content-Type", "application/manifest+json; charset=utf-8")
 		c.JSON(200, gin.H{
 			"name":             "轻游戏",
-			"short_name":        "轻游戏",
-			"start_url":         "/",
-			"scope":             "/",
-			"display":           "standalone",
-			"background_color":  "#000000",
-			"theme_color":       "#000000",
+			"short_name":       "轻游戏",
+			"start_url":        "/",
+			"scope":            "/",
+			"display":          "standalone",
+			"background_color": "#000000",
+			"theme_color":      "#000000",
 			"icons": []gin.H{
 				{
 					"src":   "/icon_192.png",
@@ -133,6 +133,10 @@ func SetupRouter(r *gin.Engine) {
 		// Save
 		api.GET("/user/save", handlers.GetUserSave)
 		api.POST("/user/save", handlers.UpdateUserSave)
+		api.GET("/user/game-saves", handlers.ListUserGameSaves)
+		api.GET("/user/game-saves/:gameId", handlers.GetUserGameSave)
+		api.PUT("/user/game-saves/:gameId", handlers.UpdateUserGameSave)
+		api.DELETE("/user/game-saves/:gameId", handlers.DeleteUserGameSave)
 		api.GET("/user/backups", handlers.ListSaveBackups)
 		api.POST("/user/backups", handlers.CreateSaveBackup)
 		api.PUT("/user/backups/:id", handlers.UpdateSaveBackupTitle)
@@ -230,80 +234,3 @@ func SetupRouter(r *gin.Engine) {
 		c.File("../ui/index.html")
 	})
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

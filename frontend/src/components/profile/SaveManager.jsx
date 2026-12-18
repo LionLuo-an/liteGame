@@ -33,6 +33,7 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
   const [gameSaveSizes, setGameSaveSizes] = useState({});
   const [emulatorSubSaves, setEmulatorSubSaves] = useState({}); // { [gameId]: [ { saveKey, romName, size }, ... ] }
   const [h5CollectionSaveSize, setH5CollectionSaveSize] = useState(0);
+  const [h5CloudSavesByGame, setH5CloudSavesByGame] = useState({});
   const [residualSaves, setResidualSaves] = useState([]);
   const [importingGameId, setImportingGameId] = useState(null);
   const [targetGameForImport, setTargetGameForImport] = useState(null);
@@ -129,14 +130,14 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
     ];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && !k.startsWith('litegallery_') && !ignoreKeys.includes(k)) {
+      if (k && !k.startsWith('litegallery_') && !k.startsWith('__lg_g') && !ignoreKeys.includes(k)) {
         payload[k] = localStorage.getItem(k);
       }
     }
 
     const idbEntries = await SaveDB.getAllEntries();
     for (const [key, dbValue] of idbEntries) {
-      if (!(typeof key === 'string') || key.startsWith('litegallery_') || ignoreKeys.includes(key)) continue;
+      if (!(typeof key === 'string') || key.startsWith('litegallery_') || key.startsWith('__lg_g') || key.startsWith('__litegame_h5_sync_meta_') || ignoreKeys.includes(key)) continue;
 
       if (key.startsWith('litegame_save_')) {
         const bytes = normalizeSaveBytes(dbValue);
@@ -197,6 +198,21 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
         gamesData = await fetchGamesPromise;
       }
 
+      let localH5KeyMap = {};
+      try { localH5KeyMap = JSON.parse(localStorage.getItem('litegame_h5_key_map') || '{}'); } catch (e) {}
+
+      let h5CloudSaves = {};
+      try {
+        const cloudRes = await fetchWithAuth(`/api/user/game-saves?_t=${Date.now()}`);
+        if (cloudRes.ok) {
+          const rows = await cloudRes.json();
+          for (const row of Array.isArray(rows) ? rows : []) {
+            h5CloudSaves[String(row.game_id)] = row;
+          }
+        }
+      } catch (e) {}
+      setH5CloudSavesByGame(h5CloudSaves);
+
       // 系统内部键黑名单（配置与缓存）
       const ignoreKeys = [
         'litegame_app_theme', 'litegame_saved_username', 'litegame_user', 'litegame_token',
@@ -209,7 +225,7 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
       const localKeys = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && !k.startsWith('litegallery_') && !ignoreKeys.includes(k)) {
+        if (k && !k.startsWith('litegallery_') && !k.startsWith('__lg_g') && !ignoreKeys.includes(k)) {
           localKeys.push(k);
         }
       }
@@ -218,7 +234,7 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
       const idbEntriesMap = await SaveDB.getAllEntries();
       const saveKeysInDb = [];
       for (const [k] of idbEntriesMap) {
-        if (typeof k === 'string' && !k.startsWith('litegallery_') && !ignoreKeys.includes(k)) {
+        if (typeof k === 'string' && !k.startsWith('litegallery_') && !k.startsWith('__lg_g') && !k.startsWith('__litegame_h5_sync_meta_') && !ignoreKeys.includes(k)) {
           saveKeysInDb.push(k);
         }
       }
@@ -226,6 +242,7 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
 
       const sizes = {};
       const subSavesMap = {};
+      const h5SavesMap = {};
       const activeGameMap = new Map((gamesData || []).map(g => [g.id.toString(), g]));
       const orphans = [];
       let h5CollectionSize = 0;
@@ -287,10 +304,37 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
               size: byteSize
             });
           }
+        } else if (key.startsWith('__lg_g') || localH5KeyMap[key]) {
+          const match = key.match(/^__lg_g(\d+)_/);
+          const mappedGameId = match?.[1] || String(localH5KeyMap[key] || '');
+          if (mappedGameId && activeGameMap.has(mappedGameId)) {
+            const gameId = mappedGameId;
+            if (!h5SavesMap[gameId]) h5SavesMap[gameId] = new Map();
+            h5SavesMap[gameId].set(key, byteSize);
+          } else {
+            h5CollectionSize += byteSize;
+          }
         } else {
-          // 所有非模拟器 Key 统一归入【H5 游戏存档合集】！
           h5CollectionSize += byteSize;
         }
+      }
+
+      for (const [gameId, row] of Object.entries(h5CloudSaves)) {
+        const game = activeGameMap.get(gameId);
+        const gameType = (game?.game_type || '').toUpperCase();
+        const isH5 = ['H5', 'WEB', 'HTML5', 'WEB_GAME', 'H5_WEB', 'WEB_PAGE'].includes(gameType);
+        if (!isH5) continue;
+        if (!h5SavesMap[gameId]) h5SavesMap[gameId] = new Map();
+        for (const [key, value] of Object.entries(row.data || {})) {
+          const size = new Blob([typeof value === 'string' ? value : JSON.stringify(value)]).size;
+          if (!h5SavesMap[gameId].has(key)) h5SavesMap[gameId].set(key, size);
+        }
+      }
+
+      const h5Details = {};
+      for (const [gameId, entries] of Object.entries(h5SavesMap)) {
+        h5Details[gameId] = Array.from(entries, ([saveKey, size]) => ({ saveKey, size }));
+        h5CollectionSize += Array.from(entries.values()).reduce((sum, size) => sum + size, 0);
       }
 
       // 扫描 Emscripten IDBFS 数据库 (/data/saves) 中的 IndexedDB 残留存档
@@ -394,6 +438,17 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
       }
 
       setH5CollectionSaveSize(h5CollectionSize);
+      setH5CloudSavesByGame(current => {
+        const merged = {};
+        for (const [gameId, row] of Object.entries(h5CloudSaves)) {
+          merged[gameId] = { ...row, localSaves: h5Details[gameId] || [] };
+        }
+        for (const [gameId, saves] of Object.entries(h5Details)) {
+          if (!merged[gameId]) merged[gameId] = { game_id: Number(gameId), data: {}, updated_at: 0, localSaves: saves };
+          else merged[gameId] = { ...merged[gameId], localSaves: saves };
+        }
+        return merged;
+      });
       setGameSaveSizes(sizes);
       setEmulatorSubSaves(subSavesMap);
       setResidualSaves(orphans);
@@ -445,13 +500,20 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
     }
     const idbEntries = await SaveDB.getAllEntries();
     for (const [k, val] of idbEntries) {
-      if (typeof k === 'string' && !k.startsWith('litegallery_') && !k.startsWith('litegame_save_') && !k.startsWith('litegame_flash_vpad_') && !ignoreKeys.includes(k)) {
+      if (typeof k === 'string' && !k.startsWith('litegallery_') && !k.startsWith('__litegame_h5_sync_meta_') && !k.startsWith('litegame_save_') && !k.startsWith('litegame_flash_vpad_') && !ignoreKeys.includes(k)) {
         if (val) {
           if (typeof val === 'string') {
             try { h5Saves[k] = JSON.parse(val); } catch (e) { h5Saves[k] = val; }
           } else {
             h5Saves[k] = val;
           }
+        }
+      }
+    }
+    for (const row of Object.values(h5CloudSavesByGame)) {
+      for (const [key, value] of Object.entries(row.data || {})) {
+        if (key.startsWith('__lg_g')) {
+          try { h5Saves[key] = JSON.parse(value); } catch (e) { h5Saves[key] = value; }
         }
       }
     }
@@ -496,7 +558,7 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
       }
       const idbEntries = await SaveDB.getAllEntries();
       for (const [k] of idbEntries) {
-        if (typeof k === 'string' && !k.startsWith('litegallery_') && !k.startsWith('litegame_save_') && !k.startsWith('litegame_flash_vpad_') && !ignoreKeys.includes(k)) {
+      if (typeof k === 'string' && !k.startsWith('litegallery_') && !k.startsWith('__litegame_h5_sync_meta_') && !k.startsWith('litegame_save_') && !k.startsWith('litegame_flash_vpad_') && !ignoreKeys.includes(k)) {
           keysToRemove.push(k);
         }
       }
@@ -507,8 +569,17 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
       if (uniqueKeys.length > 0) {
         await SaveDB.batchDelete(uniqueKeys);
       }
+      const gameRows = Object.values(h5CloudSavesByGame).filter(row => {
+        const game = games.find(item => String(item.id) === String(row.game_id));
+        return game && ['H5', 'WEB', 'HTML5', 'WEB_GAME', 'H5_WEB', 'WEB_PAGE'].includes((game.game_type || 'H5').toUpperCase());
+      });
+      await Promise.all(gameRows.map(row => fetchWithAuth(`/api/user/game-saves/${row.game_id}`, { method: 'DELETE' })));
       localStorage.removeItem('litegame_h5_key_map');
-      await syncCloudSave();
+      setH5CloudSavesByGame(current => {
+        const next = { ...current };
+        gameRows.forEach(row => delete next[String(row.game_id)]);
+        return next;
+      });
     } catch (e) {
       console.error("Clear H5 collection error:", e);
     }
@@ -529,20 +600,74 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
       const importedJson = JSON.parse(text);
       const savesObj = importedJson.saves || importedJson.data || importedJson;
       if (typeof savesObj === 'object' && !Array.isArray(savesObj)) {
+        const importGameId = importedJson.game_id ? String(importedJson.game_id) : '';
+        let localH5KeyMap = {};
+        try { localH5KeyMap = JSON.parse(localStorage.getItem('litegame_h5_key_map') || '{}'); } catch (err) {}
+        const canonicalSaves = {};
         for (const key in savesObj) {
           const val = savesObj[key];
           const valStr = typeof val === 'object' ? JSON.stringify(val) : String(val);
-          localStorage.setItem(key, valStr);
-          try { await SaveDB.set(key, valStr); } catch (err) {}
+          const mappedId = importGameId || String(localH5KeyMap[key] || '');
+          const targetKey = key.startsWith('__lg_g') || !mappedId ? key : `__lg_g${mappedId}_${key}`;
+          canonicalSaves[targetKey] = valStr;
         }
-        await syncCloudSave();
+        const perGame = {};
+        for (const [key, value] of Object.entries(canonicalSaves)) {
+          const match = key.match(/^__lg_g(\d+)_/);
+          if (!match) continue;
+          const gameId = match[1];
+          if (!perGame[gameId]) perGame[gameId] = {};
+          perGame[gameId][key] = typeof value === 'object' ? JSON.stringify(value) : String(value);
+        }
+        const importedCloudVersions = {};
+        for (const [gameId, data] of Object.entries(perGame)) {
+          const existingRes = await fetchWithAuth(`/api/user/game-saves/${gameId}`);
+          if (!existingRes.ok) throw new Error(`读取游戏 ${gameId} 云存档失败`);
+          const existing = await existingRes.json();
+          const res = await fetchWithAuth(`/api/user/game-saves/${gameId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ data, base_updated_at: existing.updated_at || 0 })
+          });
+          if (!res.ok) throw new Error(`游戏 ${gameId} 云存档导入失败`);
+          const result = await res.json();
+          importedCloudVersions[gameId] = result.updated_at || 0;
+        }
+
+        // 云端整份导入全部确认后，再用导入快照替换本地对应游戏并清理旧副本。
+        const allDbEntries = await SaveDB.getAllEntries();
+        const staleLocalKeys = [];
+        for (const gameId of Object.keys(perGame)) {
+          const prefix = `__lg_g${gameId}_`;
+          const importedKeys = new Set(Object.keys(perGame[gameId]));
+          for (const key of allDbEntries.keys()) {
+            if (typeof key === 'string' && key.startsWith(prefix) && !importedKeys.has(key)) {
+              staleLocalKeys.push(key);
+            }
+          }
+          for (const key of Object.keys(localH5KeyMap)) {
+            if (String(localH5KeyMap[key]) === String(gameId)) {
+              localStorage.removeItem(key);
+              delete localH5KeyMap[key];
+            }
+          }
+          await SaveDB.set(`__litegame_h5_sync_meta_${gameId}`, {
+            dirty: false,
+            serverUpdatedAt: importedCloudVersions[gameId] || 0
+          });
+        }
+        if (staleLocalKeys.length > 0) await SaveDB.batchDelete(staleLocalKeys);
+        const importedEntries = Object.entries(perGame).flatMap(([, data]) => Object.entries(data));
+        if (importedEntries.length > 0) await SaveDB.batchSet(importedEntries);
+        localStorage.setItem('litegame_h5_key_map', JSON.stringify(localH5KeyMap));
+        if (Object.keys(canonicalSaves).some(key => !key.startsWith('__lg_g'))) await syncCloudSave();
         showToast.success("H5 游戏存档合集导入成功并已同步云端");
         fetchGamesAndCalculateSaves();
       } else {
         showToast.error("存档格式不符合 JSON 规则");
       }
     } catch (err) {
-      showToast.error("读取 JSON 存档文件失败");
+      showToast.error(err.message || "读取 JSON 存档文件失败");
     } finally {
       setIsImportingH5Collection(false);
       e.target.value = '';
@@ -652,6 +777,8 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
   // 清理单个游戏存档（乐观更新）
   const handleClearGameSave = async (game) => {
     const gIdStr = game.id.toString();
+    const rawType = (game.game_type || '').toUpperCase();
+      const isH5Game = !rawType || ['H5', 'WEB', 'HTML5', 'WEB_GAME', 'H5_WEB', 'WEB_PAGE'].includes(rawType);
     // 乐观更新
     setGameSaveSizes(prev => ({ ...prev, [gIdStr]: 0 }));
     setEmulatorSubSaves(prev => ({ ...prev, [gIdStr]: [] }));
@@ -666,21 +793,28 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
 
       const prefix = `litegame_save_${game.id}_`;
       const keysToRemove = [];
+      const isH5SaveKey = (key) => isH5Game
+        ? key.startsWith(`__lg_g${gIdStr}_`) || h5KeyMap[key] === gIdStr
+        : key.startsWith(prefix) || key.startsWith(`__lg_g${gIdStr}_`) || key.startsWith(`litegame_flash_vpad_${game.id}`) || key.includes(`_${game.id}_`) || h5KeyMap[key] === gIdStr;
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k) {
-          if (k.startsWith(prefix) || k.startsWith(`__lg_g${gIdStr}_`) || k.startsWith(`litegame_flash_vpad_${game.id}`) || k.includes(`_${game.id}_`) || h5KeyMap[k] === gIdStr) {
-            keysToRemove.push(k);
-          }
-        }
+        if (k && isH5SaveKey(k)) keysToRemove.push(k);
       }
       const idbEntries = await SaveDB.getAllEntries();
       for (const [k] of idbEntries) {
-        if (typeof k === 'string' && (k.startsWith(prefix) || k.startsWith(`__lg_g${gIdStr}_`) || k.startsWith(`litegame_flash_vpad_${game.id}`) || k.includes(`_${game.id}_`) || h5KeyMap[k] === gIdStr)) {
+        if (typeof k === 'string' && isH5SaveKey(k)) {
           keysToRemove.push(k);
         }
       }
       const uniqueKeys = Array.from(new Set(keysToRemove));
+
+      // 云端删除确认后再清理本地副本，避免网络失败时本地仍有存档可恢复、云端却未删除。
+      if (isH5Game) {
+        const res = await fetchWithAuth(`/api/user/game-saves/${game.id}`, { method: 'DELETE' });
+        if (!res.ok && res.status !== 404) throw new Error('云端 H5 存档清理失败');
+      } else {
+        await syncCloudSave();
+      }
 
       for (const k of uniqueKeys) {
         localStorage.removeItem(k);
@@ -691,7 +825,12 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
       }
       localStorage.setItem('litegame_h5_key_map', JSON.stringify(h5KeyMap));
 
-      await syncCloudSave();
+      setH5CloudSavesByGame(current => {
+        const next = { ...current };
+        delete next[gIdStr];
+        return next;
+      });
+      fetchGamesAndCalculateSaves();
     } catch (e) {
       console.error("Clear game save error:", e);
     }
@@ -700,7 +839,7 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
   // 导出单个游戏存档（智能识别 H5 导出为 JSON，模拟器导出为 .sav/.srm）
   const handleExportGameSave = async (game) => {
     const rawType = (game.game_type || '').toUpperCase();
-    const isH5Game = !rawType || rawType === 'H5' || rawType === 'WEB' || rawType === 'HTML5' || rawType === 'WEB_GAME';
+    const isH5Game = !rawType || ['H5', 'WEB', 'HTML5', 'WEB_GAME', 'H5_WEB', 'WEB_PAGE'].includes(rawType);
     const gIdStr = game.id.toString();
 
     let h5KeyMap = {};
@@ -745,6 +884,13 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
 
     const uniqueKeys = Array.from(new Set(matchedKeys));
 
+    if (isH5Game) {
+      const cloudRow = h5CloudSavesByGame[gIdStr];
+      for (const key of Object.keys(cloudRow?.data || {})) {
+        if (!uniqueKeys.includes(key)) uniqueKeys.push(key);
+      }
+    }
+
     if (uniqueKeys.length === 0) {
       return showToast.error(`《${game.name}》暂无有效存档可供导出`);
     }
@@ -752,6 +898,9 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
     if (isH5Game) {
       // H5 游戏：智能导出为结构化 JSON 文件
       const saveMap = {};
+      for (const [key, value] of Object.entries(h5CloudSavesByGame[gIdStr]?.data || {})) {
+        try { saveMap[key] = JSON.parse(value); } catch (e) { saveMap[key] = value; }
+      }
       for (const k of uniqueKeys) {
         const idbVal = await SaveDB.get(k);
         if (idbVal) {
@@ -982,7 +1131,11 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
 
             for (const key in data) {
               try {
-                localStorage.setItem(key, data[key]);
+              if (key.startsWith('__lg_g')) {
+                await SaveDB.set(key, data[key]);
+              } else {
+                try { localStorage.setItem(key, data[key]); } catch (e) {}
+              }
               } catch (e) {}
               if (key.startsWith('litegame_save_')) {
                 try {
@@ -1294,6 +1447,40 @@ const SaveManager = ({ isDark, fetchWithAuth }) => {
               </div>
             </div>
           )}
+
+          {(selectedGameType === 'all' || selectedGameType === 'H5') && games
+            .filter(game => !game.game_type || ['H5', 'WEB', 'HTML5', 'WEB_GAME', 'H5_WEB', 'WEB_PAGE'].includes(game.game_type.toUpperCase()))
+            .map(game => {
+              const entry = h5CloudSavesByGame[String(game.id)];
+              const saves = entry?.localSaves || Object.entries(entry?.data || {}).map(([saveKey, value]) => ({
+                saveKey,
+                size: new Blob([typeof value === 'string' ? value : JSON.stringify(value)]).size
+              }));
+              const totalSize = saves.reduce((sum, save) => sum + (save.size || 0), 0);
+              if (totalSize === 0) return null;
+              return (
+                <div key={`h5-save-${game.id}`} className={`p-4 rounded-2xl flex items-center justify-between border border-black/5 dark:border-white/5 ${isDark ? 'bg-white/5' : 'bg-white'}`}>
+                  <div className="flex items-center gap-3 min-w-0 pr-2">
+                    <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center shrink-0 font-black text-xs">H5</div>
+                    <div className="min-w-0">
+                      <div className="font-bold text-sm truncate text-gray-900 dark:text-white">{game.name}</div>
+                      <div className="text-[10px] text-gray-400 mt-1">{saves.length} 个存档键 · {formatSize(totalSize)}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button onClick={() => handleExportGameSave(game)} className="p-2 text-blue-500 hover:bg-blue-500/10 rounded-xl" title="导出此游戏存档"><Download size={16} /></button>
+                    <button onClick={() => openDangerModal({
+                      title: '清理游戏存档',
+                      message: `此操作会删除《${game.name}》的本地与云端存档，且不可撤销。确定继续吗？`,
+                      confirmText: '确认清理',
+                      confirmColor: 'bg-red-500',
+                      dangerAction: 'clear_game_save',
+                      payload: { game }
+                    })} className="p-2 text-red-500 hover:bg-red-500/10 rounded-xl" title="清理此游戏存档"><Trash2 size={16} /></button>
+                  </div>
+                </div>
+              );
+            })}
 
           {/* 模拟器单游戏列表展示 */}
           {loading ? (

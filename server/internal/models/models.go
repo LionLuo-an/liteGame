@@ -83,6 +83,14 @@ type UserSaveBackup struct {
 	CreatedAt int64  `json:"created_at"`
 }
 
+// UserCloudGameSave 每个用户、每个游戏独立保存一份 H5/模拟器键值快照。
+type UserCloudGameSave struct {
+	UserID    uint   `gorm:"primaryKey;autoIncrement:false;uniqueIndex:idx_user_cloud_game_save,priority:1" json:"user_id"`
+	GameID    uint   `gorm:"primaryKey;autoIncrement:false;uniqueIndex:idx_user_cloud_game_save,priority:2;index" json:"game_id"`
+	DataJSON  string `gorm:"type:text;not null" json:"data"`
+	UpdatedAt int64  `json:"updated_at"`
+}
+
 // JSONMap 用于处理 JSON 字段的辅助类型
 type JSONMap map[string]interface{}
 

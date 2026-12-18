@@ -20,18 +20,14 @@ export const SaveDB = {
     return this.dbPromise;
   },
   async set(key, value) {
-    try {
-      const db = await this.getDB();
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction(this.storeName, "readwrite");
-        const store = tx.objectStore(this.storeName);
-        const req = store.put(value, key);
-        req.onsuccess = () => resolve();
-        req.onerror = (e) => reject(e.target.error);
-      });
-    } catch (e) {
-      console.error("IndexedDB set failed", e);
-    }
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(this.storeName, "readwrite");
+      tx.objectStore(this.storeName).put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = (e) => reject(e.target.error);
+      tx.onabort = (e) => reject(e.target.error || new Error("IndexedDB write aborted"));
+    });
   },
   async get(key) {
     try {
@@ -48,16 +44,14 @@ export const SaveDB = {
     }
   },
   async delete(key) {
-    try {
-      const db = await this.getDB();
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction(this.storeName, "readwrite");
-        const store = tx.objectStore(this.storeName);
-        const req = store.delete(key);
-        req.onsuccess = () => resolve();
-        req.onerror = (e) => reject(e.target.error);
-      });
-    } catch (e) {}
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(this.storeName, "readwrite");
+      tx.objectStore(this.storeName).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = (e) => reject(e.target.error);
+      tx.onabort = (e) => reject(e.target.error || new Error("IndexedDB delete aborted"));
+    });
   },
   async getAllKeys() {
     try {
@@ -76,61 +70,53 @@ export const SaveDB = {
   // 单事务高性能批量写入，彻底避免并发开启多个写事务导致的锁争用
   async batchSet(entries) {
     if (!entries || entries.length === 0) return;
-    try {
-      const db = await this.getDB();
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction(this.storeName, "readwrite");
-        const store = tx.objectStore(this.storeName);
-        for (const [key, value] of entries) {
-          store.put(value, key);
-        }
-        tx.oncomplete = () => resolve();
-        tx.onerror = (e) => reject(e.target.error);
-        tx.onabort = (e) => reject(e.target.error);
-      });
-    } catch (e) {
-      console.error("IndexedDB batchSet failed", e);
-    }
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(this.storeName, "readwrite");
+      const store = tx.objectStore(this.storeName);
+      for (const [key, value] of entries) {
+        store.put(value, key);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = (e) => reject(e.target.error);
+      tx.onabort = (e) => reject(e.target.error || new Error("IndexedDB batch write aborted"));
+    });
   },
   // 单事务批量删除
   async batchDelete(keys) {
     if (!keys || keys.length === 0) return;
-    try {
-      const db = await this.getDB();
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction(this.storeName, "readwrite");
-        const store = tx.objectStore(this.storeName);
-        for (const key of keys) {
-          store.delete(key);
-        }
-        tx.oncomplete = () => resolve();
-        tx.onerror = (e) => reject(e.target.error);
-      });
-    } catch (e) {}
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(this.storeName, "readwrite");
+      const store = tx.objectStore(this.storeName);
+      for (const key of keys) {
+        store.delete(key);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = (e) => reject(e.target.error);
+      tx.onabort = (e) => reject(e.target.error || new Error("IndexedDB batch delete aborted"));
+    });
   },
   // 单事务一次性获取全部键值对，避免连续触发数十次单独事务排队
   async getAllEntries() {
-    try {
-      const db = await this.getDB();
-      return new Promise((resolve) => {
-        const tx = db.transaction(this.storeName, "readonly");
-        const store = tx.objectStore(this.storeName);
-        const reqKeys = store.getAllKeys();
-        const reqVals = store.getAll ? store.getAll() : null;
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(this.storeName, "readonly");
+      const store = tx.objectStore(this.storeName);
+      const reqKeys = store.getAllKeys();
+      const reqVals = store.getAll ? store.getAll() : null;
 
-        tx.oncomplete = () => {
-          const keys = reqKeys.result || [];
-          const vals = reqVals ? (reqVals.result || []) : [];
-          const map = new Map();
-          for (let i = 0; i < keys.length; i++) {
-            map.set(keys[i], vals[i]);
-          }
-          resolve(map);
-        };
-        tx.onerror = () => resolve(new Map());
-      });
-    } catch (e) {
-      return new Map();
-    }
+      tx.oncomplete = () => {
+        const keys = reqKeys.result || [];
+        const vals = reqVals ? (reqVals.result || []) : [];
+        const map = new Map();
+        for (let i = 0; i < keys.length; i++) {
+          map.set(keys[i], vals[i]);
+        }
+        resolve(map);
+      };
+      tx.onerror = (e) => reject(e.target.error);
+      tx.onabort = (e) => reject(e.target.error || new Error("IndexedDB read aborted"));
+    });
   }
 };
