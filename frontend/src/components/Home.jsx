@@ -162,6 +162,7 @@ const GameCardItem = ({
   isLaunchLocked,
   launchingGameId,
   isRestoringSave,
+  netplayEnabled,
   onOpenGame,
   renderBadge,
   getAuthenticatedUrl,
@@ -192,7 +193,7 @@ const GameCardItem = ({
       }`}
     aria-disabled={isLaunchLocked}
   >
-    {renderBadge(game.tag)}
+    {renderBadge(game.tag, netplayEnabled)}
     <div className="aspect-video relative overflow-hidden rounded-t-lg bg-gradient-to-br from-indigo-500/10 to-purple-500/10 dark:from-indigo-500/20 dark:to-purple-500/20 flex items-center justify-center transform-gpu">
       <Gamepad2 className="absolute w-12 h-12 text-indigo-500/30 dark:text-indigo-400/20" />
       {game.cover_path && (
@@ -1281,11 +1282,13 @@ export default function Home() {
     setVisibleCount(20);
   }, [searchQuery, selectedCategory, groupEmulators]);
 
-  const renderBadge = (tag) => {
+  const renderBadge = (tag, netplayEnabled = false) => {
     // 👈 核心修复：把角标的层级从 z-10 提升到 z-30，确保它永远压在封面 (z-10) 和 悬浮播放按钮 (z-20) 的上面
-    if (tag === 'hot') return <div className="absolute top-3 left-3 bg-red-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full flex items-center shadow-lg z-30 uppercase tracking-tighter"><Flame size={10} className="mr-0.5" /> HOT</div>;
-    if (tag === 'new') return <div className="absolute top-3 left-3 bg-blue-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full flex items-center shadow-lg z-30 uppercase tracking-tighter"><Sparkles size={10} className="mr-0.5" /> NEW</div>;
-    return null;
+    return <div className="absolute top-3 left-3 z-30 flex flex-col items-start gap-1">
+      {tag === 'hot' && <div className="bg-red-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full flex items-center shadow-lg uppercase tracking-tighter"><Flame size={10} className="mr-0.5" /> HOT</div>}
+      {tag === 'new' && <div className="bg-blue-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full flex items-center shadow-lg uppercase tracking-tighter"><Sparkles size={10} className="mr-0.5" /> NEW</div>}
+      {netplayEnabled && <div className="bg-emerald-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 shadow-lg uppercase tracking-tighter"><Gamepad2 size={10} /> 可联机</div>}
+    </div>;
   };
 
   const startGameLoadTimers = (game) => {
@@ -2358,6 +2361,7 @@ export default function Home() {
                     isLaunchLocked={isLaunchLocked}
                     launchingGameId={launchingGameId}
                     isRestoringSave={isRestoringSave}
+                    netplayEnabled={item.netplay_enabled}
                     onOpenGame={openGame}
                     renderBadge={renderBadge}
                     getAuthenticatedUrl={getAuthenticatedUrl}
@@ -2570,6 +2574,7 @@ export default function Home() {
                     isLaunchLocked={isLaunchLocked}
                     launchingGameId={launchingGameId}
                     isRestoringSave={isRestoringSave}
+                    netplayEnabled={game.netplay_enabled}
                     onOpenGame={openGame}
                     renderBadge={renderBadge}
                     getAuthenticatedUrl={getAuthenticatedUrl}

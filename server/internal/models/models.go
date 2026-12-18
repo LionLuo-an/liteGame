@@ -35,20 +35,21 @@ type User struct {
 
 // Game 游戏表
 type Game struct {
-	ID          uint    `gorm:"primaryKey;autoIncrement" json:"id"`
-	Name        string  `gorm:"type:text" json:"name"`
-	CoverPath   string  `gorm:"type:text" json:"cover_path"`
-	CoverIsAuto int     `gorm:"default:0" json:"cover_is_auto"` // 1=系统自动生成的文字封面，0=真实封面/无封面
-	MountPath   string  `gorm:"type:text" json:"mount_path"`
-	CategoryID  uint    `json:"category_id"`
-	SortOrder   int     `gorm:"default:0" json:"sort_order"`
-	IsHidden    int     `gorm:"default:0" json:"is_hidden"`
-	IsLandscape int     `gorm:"default:0" json:"is_landscape"`
-	Tag         string  `gorm:"type:text;default:'default'" json:"tag"` // default, hot, new
-	HotTime     float64 `gorm:"default:0" json:"hot_time"`
-	GameType    string  `gorm:"type:text;default:'H5'" json:"game_type"` // H5, GBA, FC, SNES, GB, GBC, MD, N64, NDS, ARCADE, DOS, WS, NGP, GG, SMS, A2600, A7800, LYNX, PSX, SATURN, SEGACD, SEGA32X, MAME, PCE, VB, 3DO, A5200, COLECO, PCFX, JAGUAR, FLASH
-	CreatedAt   int64   `json:"created_at"`
-	UpdatedAt   int64   `json:"updated_at"`
+	ID             uint    `gorm:"primaryKey;autoIncrement" json:"id"`
+	Name           string  `gorm:"type:text" json:"name"`
+	CoverPath      string  `gorm:"type:text" json:"cover_path"`
+	CoverIsAuto    int     `gorm:"default:0" json:"cover_is_auto"` // 1=系统自动生成的文字封面，0=真实封面/无封面
+	MountPath      string  `gorm:"type:text" json:"mount_path"`
+	CategoryID     uint    `json:"category_id"`
+	SortOrder      int     `gorm:"default:0" json:"sort_order"`
+	IsHidden       int     `gorm:"default:0" json:"is_hidden"`
+	IsLandscape    int     `gorm:"default:0" json:"is_landscape"`
+	Tag            string  `gorm:"type:text;default:'default'" json:"tag"` // default, hot, new
+	HotTime        float64 `gorm:"default:0" json:"hot_time"`
+	GameType       string  `gorm:"type:text;default:'H5'" json:"game_type"` // H5, GBA, FC, SNES, GB, GBC, MD, N64, NDS, ARCADE, DOS, WS, NGP, GG, SMS, A2600, A7800, LYNX, PSX, SATURN, SEGACD, SEGA32X, MAME, PCE, VB, 3DO, A5200, COLECO, PCFX, JAGUAR, FLASH
+	CreatedAt      int64   `json:"created_at"`
+	UpdatedAt      int64   `json:"updated_at"`
+	NetplayEnabled bool    `gorm:"-" json:"netplay_enabled"`
 }
 
 // Category 游戏分类表

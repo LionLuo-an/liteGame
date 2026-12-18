@@ -821,6 +821,9 @@ func normalizeGameListData(games []models.Game) {
 			}
 			games[i].CoverPath = fmt.Sprintf("/api/games/%d/cover?v=%d", games[i].ID, coverVersion)
 		}
+		// 联机能力以游戏目录中的 litegame.json 为准，和通用能力接口保持一致。
+		manifest := loadGameManifest(games[i].MountPath)
+		games[i].NetplayEnabled = manifest.Mode != "standalone" && manifest.Features != nil && manifest.Features.Netplay
 	}
 }
 
