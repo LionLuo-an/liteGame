@@ -38,6 +38,7 @@ export default defineConfig({
   },
   server: {
     proxy: {
+      '/ws/game': { target: 'ws://localhost:3000', ws: true },
       '/ws/netplay': { target: 'ws://localhost:3000', ws: true },
       '/api': {
         target: 'http://localhost:3000',

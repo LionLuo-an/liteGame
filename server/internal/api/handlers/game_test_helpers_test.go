@@ -32,9 +32,12 @@ func setupGameTestEnv(t *testing.T) *gin.Engine {
 
 	if err := db.AutoMigrate(
 		&models.User{}, &models.Game{}, &models.GameChangeState{},
-		&models.GameScore{}, &models.GameSave{},
+		&models.GameOutcome{}, &models.GameScore{}, &models.GameSave{},
 	); err != nil {
 		t.Fatalf("migrate: %v", err)
+	}
+	if err := db.AutoMigrate(models.SocialTables()...); err != nil {
+		t.Fatal(err)
 	}
 	for _, u := range []models.User{
 		{ID: 1, Username: "alice", Nickname: "Alice", Password: "x"},
@@ -67,6 +70,7 @@ func setupGameTestEnv(t *testing.T) *gin.Engine {
 			}
 		}
 	})
+	RegisterGameSocial(router.Group("/api"))
 	router.POST("/api/game/:id/score", SubmitGameScore)
 	router.GET("/api/game/:id/rank", GetGameRank)
 	router.GET("/api/game/:id/online", GetGameOnline)

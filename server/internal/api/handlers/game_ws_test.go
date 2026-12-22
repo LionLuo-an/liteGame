@@ -2,8 +2,11 @@ package handlers
 
 import (
 	"encoding/json"
+	"lite-game-go/internal/database"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -423,6 +426,13 @@ func makeGameTestToken(t *testing.T, userID uint, username string) string {
 func TestWsGameRequiresAuthAndWorksOverSocket(t *testing.T) {
 	router := setupGameTestEnv(t)
 
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "litegame.json"), []byte(`{"mode":"hybrid","features":{"netplay":true}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.DB.Model(&models.Game{}).Where("id = ?", 10).Update("mount_path", dir).Error; err != nil {
+		t.Fatal(err)
+	}
 	// 无 token → 401
 	req := httptest.NewRequest("GET", "/ws/game?gameId=10", nil)
 	w := httptest.NewRecorder()
@@ -453,8 +463,8 @@ func TestWsGameRequiresAuthAndWorksOverSocket(t *testing.T) {
 	defer srv.Close()
 
 	token := makeGameTestToken(t, 1, "alice")
-	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws/game?gameId=10&token=" + token
-	ws, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws/game?gameId=10"
+	ws, _, err := websocket.DefaultDialer.Dial(wsURL, http.Header{"Authorization": {"Bearer " + token}})
 	if err != nil {
 		t.Fatalf("dial ws: %v", err)
 	}

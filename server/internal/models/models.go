@@ -243,3 +243,14 @@ type AIExchange struct {
 	Question       string
 	Answer         string
 }
+
+// GameOutcome stores a host-reported result for one participant.
+type GameOutcome struct {
+	ID        uint      `json:"id" gorm:"primaryKey"`
+	GameID    uint      `json:"gameId" gorm:"index:idx_outcome_owner"`
+	UserID    uint      `json:"userId" gorm:"index:idx_outcome_owner"`
+	HostID    uint      `json:"hostId"`
+	Mode      string    `json:"mode"`
+	Outcome   string    `json:"outcome"`
+	CreatedAt time.Time `json:"createdAt"`
+}

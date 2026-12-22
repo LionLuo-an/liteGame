@@ -45,6 +45,9 @@ func Init() {
 	// 必须在 AutoMigrate 之前执行：迁移函数内部会自行重建表，避免先加出非主键的 id 列。
 	migrateAIChannelMultiConfig()
 
+	if err := DB.AutoMigrate(models.SocialTables()...); err != nil {
+		log.Fatalf("social migration failed: %v", err)
+	}
 	err = DB.AutoMigrate(
 		&models.User{},
 		&models.Game{},
@@ -59,7 +62,7 @@ func Init() {
 		&models.UserCloudGameSave{},
 		&models.SubGameStat{},
 		&models.GameChangeState{},
-		&models.GameScore{},
+		&models.GameOutcome{}, &models.GameScore{},
 		&models.GameSave{},
 	)
 	if err != nil {

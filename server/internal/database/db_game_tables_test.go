@@ -29,6 +29,14 @@ func TestInitCreatesGameTablesAndIndex(t *testing.T) {
 	if DB == nil {
 		t.Fatal("DB not initialized")
 	}
+	for _, table := range models.SocialTables() {
+		if !DB.Migrator().HasTable(table) {
+			t.Fatalf("missing social table %T", table)
+		}
+	}
+	if !DB.Migrator().HasTable(&models.GameOutcome{}) || !DB.Migrator().HasIndex(&models.GameOutcome{}, "idx_outcome_owner") {
+		t.Fatal("game outcome table or owner index missing")
+	}
 	if !DB.Migrator().HasTable(&models.GameScore{}) {
 		t.Fatal("game_scores table missing after Init")
 	}

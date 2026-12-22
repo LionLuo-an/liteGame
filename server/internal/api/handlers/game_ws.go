@@ -125,10 +125,15 @@ type gameWSMessage struct {
 }
 
 type gameCreateRoomReq struct {
-	Mode       string          `json:"mode"`
-	MaxPlayers int             `json:"maxPlayers"`
-	Password   string          `json:"password"`
-	Meta       json.RawMessage `json:"meta"`
+	AllowSpectators bool            `json:"allowSpectators"`
+	MinPlayers      int             `json:"minPlayers"`
+	ManualStart     bool            `json:"manualStart"`
+	AutoTransfer    bool            `json:"autoTransfer"`
+	Name            string          `json:"name"`
+	Mode            string          `json:"mode"`
+	MaxPlayers      int             `json:"maxPlayers"`
+	Password        string          `json:"password"`
+	Meta            json.RawMessage `json:"meta"`
 }
 
 type gameJoinRoomReq struct {
@@ -213,19 +218,26 @@ func (c *gameConn) sendJSON(v interface{}) {
 }
 
 type gameRoom struct {
-	Code         string
-	GameID       uint
-	Mode         string
-	Password     string
-	MaxPlayers   int
-	HostID       uint
-	State        string
-	Meta         json.RawMessage
-	Players      map[uint]*gameConn
-	PlayerOrder  []uint
-	CreatedAt    int64
-	Disconnected map[uint]int64
-	ResumeTokens map[uint]string
+	roomExtras
+	Snapshot                          json.RawMessage
+	Revision                          uint64
+	StartsAt                          int64
+	MinPlayers                        int
+	ManualStart, Locked, AutoTransfer bool
+	Name                              string
+	Code                              string
+	GameID                            uint
+	Mode                              string
+	Password                          string
+	MaxPlayers                        int
+	HostID                            uint
+	State                             string
+	Meta                              json.RawMessage
+	Players                           map[uint]*gameConn
+	PlayerOrder                       []uint
+	CreatedAt                         int64
+	Disconnected                      map[uint]int64
+	ResumeTokens                      map[uint]string
 }
 
 // gameHubState 所有状态按 gameId 分桶：connsByGame / rooms / matchQueues。
@@ -265,6 +277,7 @@ func (h *gameHubState) cleanupExpired() {
 		for code, room := range rooms {
 			// A disconnected seat is retained briefly so the client can resume.
 			// Remove it after the resume window, including its token and ordering entry.
+			changed := false
 			for userID, disconnectedAt := range room.Disconnected {
 				if now.Sub(time.UnixMilli(disconnectedAt)) <= gameResumeTTL {
 					continue
@@ -273,6 +286,9 @@ func (h *gameHubState) cleanupExpired() {
 					// A missing host cannot resume anymore, so disband the room below.
 					room.HostID = 0
 				}
+				changed = true
+				room.resetRound()
+				delete(room.Teams, userID)
 				delete(room.Players, userID)
 				delete(room.ResumeTokens, userID)
 				delete(room.Disconnected, userID)
@@ -283,13 +299,18 @@ func (h *gameHubState) cleanupExpired() {
 					}
 				}
 			}
+			if room.HostID == 0 && room.AutoTransfer {
+				room.selectHost()
+			}
 			if len(room.Players) == 0 || room.HostID == 0 || now.Sub(time.UnixMilli(room.CreatedAt)) > gameRoomTTL {
-				for _, player := range room.Players {
+				for _, player := range room.audience() {
 					player.roomCode = ""
 					player.ready = false
 					player.sendJSON(map[string]interface{}{"type": "room", "data": gin.H{"code": code, "state": "expired", "disbanded": true}})
 				}
 				delete(rooms, code)
+			} else if changed {
+				h.broadcastRoomLocked(room)
 			}
 		}
 		if len(rooms) == 0 {
@@ -337,10 +358,13 @@ func (h *gameHubState) removeConn(c *gameConn) {
 		h.removeFromMatchQueueLocked(c)
 	}
 	if c.roomCode != "" {
-		if room := h.findRoomLocked(c.gameID, c.roomCode); room != nil && room.Players[c.userID] == c {
+		if room := h.findRoomLocked(c.gameID, c.roomCode); room != nil && room.Watchers[c.userID] == c {
+			h.leaveRoomLocked(c)
+		} else if room != nil && room.Players[c.userID] == c {
 			if room.Disconnected == nil {
 				room.Disconnected = make(map[uint]int64)
 			}
+			room.StartsAt = 0
 			room.Disconnected[c.userID] = time.Now().UnixMilli()
 			// 保留席位和 resumeToken，允许网络抖动后恢复。
 			h.broadcastRoomLocked(room)
@@ -430,7 +454,7 @@ func gameRoomView(r *gameRoom) gin.H {
 			continue
 		}
 		players = append(players, gin.H{
-			"userId": c.userID, "nickname": c.nickname, "avatar": c.avatar, "ready": c.ready,
+			"userId": c.userID, "nickname": c.nickname, "avatar": c.avatar, "ready": c.ready, "connected": r.Disconnected[uid] == 0, "team": r.Teams[uid],
 		})
 	}
 	meta := r.Meta
@@ -439,7 +463,7 @@ func gameRoomView(r *gameRoom) gin.H {
 	}
 	return gin.H{
 		"code": r.Code, "mode": r.Mode, "state": r.State, "hostId": r.HostID,
-		"maxPlayers": r.MaxPlayers, "players": players, "meta": meta,
+		"allowSpectators": r.AllowSpectators, "spectatorCount": len(r.Watchers), "turn": r.Turn, "startsAt": r.StartsAt, "revision": r.Revision, "name": r.Name, "locked": r.Locked, "minPlayers": r.MinPlayers, "manualStart": r.ManualStart, "autoTransfer": r.AutoTransfer, "maxPlayers": r.MaxPlayers, "players": players, "meta": meta,
 	}
 }
 
@@ -450,14 +474,14 @@ func gameRoomSummary(r *gameRoom) gin.H {
 	}
 	return gin.H{
 		"code": r.Code, "mode": r.Mode, "state": r.State, "hostId": r.HostID,
-		"maxPlayers": r.MaxPlayers, "currentPlayers": len(r.Players),
+		"allowSpectators": r.AllowSpectators, "spectatorCount": len(r.Watchers), "turn": r.Turn, "startsAt": r.StartsAt, "revision": r.Revision, "name": r.Name, "locked": r.Locked, "minPlayers": r.MinPlayers, "manualStart": r.ManualStart, "autoTransfer": r.AutoTransfer, "maxPlayers": r.MaxPlayers, "currentPlayers": len(r.Players),
 		"hasPassword": r.Password != "", "meta": meta,
 	}
 }
 
 func (h *gameHubState) broadcastRoomLocked(r *gameRoom) {
 	msg := map[string]interface{}{"type": "room", "data": gameRoomView(r)}
-	for _, p := range r.Players {
+	for _, p := range r.audience() {
 		if p != nil {
 			p.sendJSON(msg)
 		}
@@ -468,7 +492,7 @@ func (h *gameHubState) listRoomsLocked(gameID uint) []gin.H {
 	rooms := h.rooms[gameID]
 	out := make([]gin.H, 0, len(rooms))
 	for _, r := range rooms {
-		if r.State != "waiting" {
+		if r.State != "waiting" || r.StartsAt != 0 {
 			continue
 		}
 		out = append(out, gameRoomSummary(r))
@@ -501,6 +525,12 @@ func (h *gameHubState) createRoomLocked(c *gameConn, req gameCreateRoomReq) (gin
 	} else if maxPlayers > gameRoomMaxPlayers {
 		maxPlayers = gameRoomMaxPlayers
 	}
+	if req.MinPlayers == 0 {
+		req.MinPlayers = 2
+	}
+	if req.MinPlayers < 2 || req.MinPlayers > maxPlayers || len(req.Name) > 128 {
+		return nil, "INVALID_PARAM", "invalid room settings"
+	}
 	if len(req.Password) > 128 {
 		return nil, "INVALID_PARAM", "password too long"
 	}
@@ -524,13 +554,16 @@ func (h *gameHubState) createRoomLocked(c *gameConn, req gameCreateRoomReq) (gin
 	}
 	room := &gameRoom{
 		Code: code, GameID: c.gameID, Mode: mode, Password: req.Password,
-		MaxPlayers: maxPlayers, HostID: c.userID, State: "waiting", Meta: meta,
+		roomExtras: roomExtras{AllowSpectators: req.AllowSpectators}, Name: req.Name, MinPlayers: req.MinPlayers, ManualStart: req.ManualStart, AutoTransfer: req.AutoTransfer, MaxPlayers: maxPlayers, HostID: c.userID, State: "waiting", Meta: meta,
 		Players: map[uint]*gameConn{c.userID: c}, PlayerOrder: []uint{c.userID},
 		CreatedAt: time.Now().UnixMilli(), Disconnected: make(map[uint]int64), ResumeTokens: make(map[uint]string),
 	}
 	c.resumeToken = hex.EncodeToString(resumeToken)
 	room.ResumeTokens[c.userID] = c.resumeToken
 	h.rooms[c.gameID][code] = room
+	if c.inMatch {
+		h.removeFromMatchQueueLocked(c)
+	}
 	c.roomCode = code
 	c.ready = false
 	h.broadcastRoomLocked(room)
@@ -552,8 +585,11 @@ func (h *gameHubState) joinRoomLocked(c *gameConn, req gameJoinRoomReq) (gin.H, 
 	if room == nil {
 		return nil, "ROOM_NOT_FOUND", "room not found"
 	}
-	if _, exists := room.Players[c.userID]; exists {
+	if room.Players[c.userID] != nil || room.Watchers[c.userID] != nil {
 		return nil, "ALREADY_IN_ROOM", "already in a room"
+	}
+	if room.ResultPending || room.StartsAt != 0 || room.Locked || (room.ManualStart && room.State == "playing") {
+		return nil, "ROOM_LOCKED", "room locked"
 	}
 	if room.Password != "" && room.Password != req.Password {
 		return nil, "ROOM_PASSWORD", "room password is incorrect"
@@ -563,6 +599,9 @@ func (h *gameHubState) joinRoomLocked(c *gameConn, req gameJoinRoomReq) (gin.H, 
 	}
 	room.Players[c.userID] = c
 	room.PlayerOrder = append(room.PlayerOrder, c.userID)
+	if c.inMatch {
+		h.removeFromMatchQueueLocked(c)
+	}
 	c.roomCode = room.Code
 	c.ready = false
 	resumeToken := make([]byte, 16)
@@ -590,10 +629,21 @@ func (h *gameHubState) leaveRoomLocked(c *gameConn) {
 	if room == nil {
 		return
 	}
+	if room.Watchers[c.userID] == c {
+		delete(room.Watchers, c.userID)
+		h.broadcastRoomLocked(room)
+		return
+	}
 	if room.Players[c.userID] != c {
 		return
 	}
+	delete(room.ResumeTokens, c.userID)
+	delete(room.Disconnected, c.userID)
+	delete(room.Teams, c.userID)
 	delete(room.Players, c.userID)
+	if room.HostID == c.userID && room.AutoTransfer {
+		room.selectHost()
+	}
 	for i, uid := range room.PlayerOrder {
 		if uid == c.userID {
 			room.PlayerOrder = append(room.PlayerOrder[:i], room.PlayerOrder[i+1:]...)
@@ -602,7 +652,7 @@ func (h *gameHubState) leaveRoomLocked(c *gameConn) {
 	}
 	if c.userID == room.HostID || len(room.Players) == 0 {
 		// 房主离开或空房：解散，并通知剩余成员
-		for _, p := range room.Players {
+		for _, p := range room.audience() {
 			p.roomCode = ""
 			p.ready = false
 			p.sendJSON(map[string]interface{}{
@@ -619,7 +669,7 @@ func (h *gameHubState) leaveRoomLocked(c *gameConn) {
 		return
 	}
 	// 非房主离开：不再满员/全准备则回到等待
-	allReady := len(room.Players) >= room.MaxPlayers
+	allReady := !room.ManualStart && len(room.Disconnected) == 0 && len(room.Players) >= room.MaxPlayers
 	if allReady {
 		for _, p := range room.Players {
 			if !p.ready {
@@ -629,7 +679,7 @@ func (h *gameHubState) leaveRoomLocked(c *gameConn) {
 		}
 	}
 	if !allReady {
-		room.State = "waiting"
+		room.resetRound()
 	}
 	h.broadcastRoomLocked(room)
 }
@@ -642,8 +692,11 @@ func (h *gameHubState) setReadyLocked(c *gameConn, ready bool) {
 	if room == nil || room.Players[c.userID] != c {
 		return
 	}
+	if room.State == "playing" {
+		return
+	}
 	c.ready = ready
-	allReady := len(room.Players) >= room.MaxPlayers
+	allReady := !room.ManualStart && len(room.Disconnected) == 0 && len(room.Players) >= room.MaxPlayers
 	if allReady {
 		for _, p := range room.Players {
 			if !p.ready {
@@ -655,7 +708,7 @@ func (h *gameHubState) setReadyLocked(c *gameConn, ready bool) {
 	if allReady {
 		room.State = "playing"
 	} else if room.State == "playing" {
-		room.State = "waiting"
+		room.resetRound()
 	}
 	h.broadcastRoomLocked(room)
 }
@@ -752,7 +805,7 @@ func (h *gameHubState) pairRoomLocked(conns []*gameConn, mode, queueKey string) 
 		return
 	}
 	room := &gameRoom{
-		Code: code, GameID: gameID, Mode: mode, MaxPlayers: len(conns), HostID: conns[0].userID,
+		MinPlayers: 2, ResumeTokens: make(map[uint]string), Disconnected: make(map[uint]int64), Code: code, GameID: gameID, Mode: mode, MaxPlayers: len(conns), HostID: conns[0].userID,
 		State: "waiting", Meta: json.RawMessage("{}"),
 		Players:     make(map[uint]*gameConn, len(conns)),
 		PlayerOrder: make([]uint, 0, len(conns)),
@@ -763,13 +816,19 @@ func (h *gameHubState) pairRoomLocked(conns []*gameConn, mode, queueKey string) 
 		room.PlayerOrder = append(room.PlayerOrder, c.userID)
 	}
 	h.rooms[gameID][code] = room
-	view := gameRoomView(room)
-	matched := map[string]interface{}{"type": "matched", "data": view}
 	for _, c := range conns {
 		c.roomCode = code
 		c.ready = false
 		c.inMatch = false
-		c.sendJSON(matched)
+		token := make([]byte, 16)
+		rand.Read(token)
+		c.resumeToken = hex.EncodeToString(token)
+		room.ResumeTokens[c.userID] = c.resumeToken
+	}
+	for _, c := range conns {
+		view := gameRoomView(room)
+		view["resumeToken"] = c.resumeToken
+		c.sendJSON(gin.H{"type": "matched", "data": view})
 	}
 	h.broadcastRoomLocked(room)
 }
@@ -870,6 +929,27 @@ func sendGameAck(c *gameConn, id *int64, ok bool, data interface{}, code, messag
 
 func handleGameWSMessage(client *gameConn, msg gameWSMessage) {
 	switch msg.Type {
+	case "room.info", "room.update", "room.lock", "room.transfer", "room.kick", "room.dismiss", "room.start", "room.end", "room.restart", "room.invite":
+		gameHub.mu.Lock()
+		data, code, message := gameHub.manageRoomLocked(client, msg)
+		gameHub.mu.Unlock()
+		sendGameAck(client, msg.ID, code == "", data, code, message)
+	case "world.send", "world.history", "broadcast.send", "broadcast.history", "world.notice", "notice.history":
+		handleGameWorld(client, msg)
+	case "game.history", "game.result":
+		handleOutcome(client, msg)
+	case "spectate.join", "spectate.leave", "spectate.list", "team.join", "team.leave", "team.shuffle", "chat.send", "chat.quick", "chat.emoji", "chat.history", "turn.next", "turn.timer":
+		gameHub.mu.Lock()
+		data, code, message := gameHub.socialLocked(client, msg)
+		sendGameAck(client, msg.ID, code == "", data, code, message)
+		gameHub.mu.Unlock()
+	case "time.sync":
+		sendGameAck(client, msg.ID, true, gin.H{"serverTime": time.Now().UnixMilli()}, "", "")
+	case "state.set", "state.patch", "state.get", "state.sync", "game.countdown":
+		gameHub.mu.Lock()
+		data, code, message := gameHub.syncLocked(client, msg)
+		sendGameAck(client, msg.ID, code == "", data, code, message)
+		gameHub.mu.Unlock()
 	case "ping":
 		client.sendJSON(map[string]interface{}{"type": "pong"})
 
@@ -918,9 +998,16 @@ func handleGameWSMessage(client *gameConn, msg gameWSMessage) {
 		code := strings.ToUpper(strings.TrimSpace(req.Code))
 		gameHub.mu.Lock()
 		room := gameHub.findRoomLocked(client.gameID, code)
-		valid := room != nil && room.ResumeTokens[client.userID] == req.ResumeToken && room.Disconnected[client.userID] > 0 && time.Since(time.UnixMilli(room.Disconnected[client.userID])) <= gameResumeTTL
+		valid := client.roomCode == "" && !client.inMatch && req.ResumeToken != "" && room != nil && room.Players[client.userID] != nil && room.ResumeTokens[client.userID] == req.ResumeToken
+		if valid && room.Disconnected[client.userID] == 0 {
+			gameHub.mu.Unlock()
+			sendGameAck(client, msg.ID, false, nil, "SEAT_ACTIVE", "previous connection still active")
+			return
+		}
+		valid = valid && time.Since(time.UnixMilli(room.Disconnected[client.userID])) <= gameResumeTTL
 		if valid {
 			client.roomCode = room.Code
+			client.ready = room.Players[client.userID].ready
 			client.resumeToken = req.ResumeToken
 			room.Players[client.userID] = client
 			delete(room.Disconnected, client.userID)
@@ -969,6 +1056,12 @@ func handleGameWSMessage(client *gameConn, msg gameWSMessage) {
 			return
 		}
 		gameHub.mu.Lock()
+		r := gameHub.findRoomLocked(client.gameID, client.roomCode)
+		if r == nil || r.Players[client.userID] != client || r.State != "waiting" || r.StartsAt != 0 {
+			gameHub.mu.Unlock()
+			sendGameAck(client, msg.ID, false, nil, "INVALID_STATE", "waiting room required")
+			return
+		}
 		gameHub.setReadyLocked(client, req.Ready)
 		gameHub.mu.Unlock()
 		sendGameAck(client, msg.ID, true, gin.H{}, "", "")
@@ -1065,6 +1158,7 @@ func WsGame(c *gin.Context) {
 		send: make(chan []byte, 512), done: make(chan struct{}),
 	}
 	go writeGameConn(client)
+	database.DB.Model(&models.GameProfile{}).Where("game_id=? AND user_id=?", gameID, userID).Update("last_seen", time.Now().UnixMilli())
 	gameHub.addConn(client)
 	defer func() {
 		gameHub.removeConn(client)
@@ -1081,7 +1175,7 @@ func WsGame(c *gin.Context) {
 			continue
 		}
 		if len(raw) > gameWSMessageLimit {
-			_ = ws.WriteJSON(map[string]interface{}{"type": "error", "error": map[string]string{"code": "PAYLOAD_TOO_LARGE", "message": "message exceeds 64KB"}})
+			client.sendJSON(map[string]interface{}{"type": "error", "error": map[string]string{"code": "PAYLOAD_TOO_LARGE", "message": "message exceeds 64KB"}})
 			continue
 		}
 		now := time.Now()
@@ -1091,7 +1185,7 @@ func WsGame(c *gin.Context) {
 		}
 		client.rateCount++
 		if client.rateCount > gameWSRateMax {
-			_ = ws.WriteJSON(map[string]interface{}{"type": "error", "error": map[string]string{"code": "RATE_LIMITED", "message": "too many websocket messages"}})
+			client.sendJSON(map[string]interface{}{"type": "error", "error": map[string]string{"code": "RATE_LIMITED", "message": "too many websocket messages"}})
 			continue
 		}
 		var msg gameWSMessage

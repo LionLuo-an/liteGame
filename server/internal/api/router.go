@@ -96,6 +96,7 @@ func SetupRouter(r *gin.Engine) {
 		api.GET("/leaderboard/hotgames", handlers.GetHotGamesLeaderboard)
 
 		// 通用游戏接口（按 gameId 隔离；仅新增，不影响现有路由/数据）
+		handlers.RegisterGameSocial(api)
 		api.POST("/game/:id/score", handlers.SubmitGameScore)
 		api.GET("/game/:id/rank", handlers.GetGameRank)
 		api.GET("/game/:id/online", handlers.GetGameOnline)
@@ -209,6 +210,7 @@ func SetupRouter(r *gin.Engine) {
 	r.StaticFile("/manifest.json", "../ui/manifest.json")
 	r.StaticFile("/site.webmanifest", "../ui/site.webmanifest")
 	r.StaticFile("/favicon.ico", "../ui/icon_64.png")
+	r.StaticFile("/litegame-sdk.js", "../ui/litegame-sdk.js")
 	r.StaticFile("/h5-bridge.html", "../ui/h5-bridge.html")
 
 	// 👈 核心修复：手动放行这两张赞赏二维码图片

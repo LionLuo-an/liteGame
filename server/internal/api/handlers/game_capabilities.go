@@ -134,6 +134,10 @@ func GetGameCapabilities(c *gin.Context) {
 	}
 
 	serverCaps := struct {
+		Community       bool `json:"community"`
+		Interactions    bool `json:"interactions"`
+		Daily           bool `json:"daily"`
+		World           bool `json:"world"`
 		ProtocolVersion int  `json:"protocolVersion"`
 		Account         bool `json:"account"`
 		Save            bool `json:"save"`
@@ -142,6 +146,7 @@ func GetGameCapabilities(c *gin.Context) {
 		Netplay         bool `json:"netplay"`
 		WsGame          bool `json:"wsGame"`
 	}{
+		Community: true, Interactions: true, Daily: true, World: true,
 		ProtocolVersion: 1,
 		Account:         true,
 		Save:            true,
@@ -161,7 +166,7 @@ func GetGameCapabilities(c *gin.Context) {
 			Rank:    manifest.Features.Rank && serverCaps.Rank,
 			Save:    manifest.Features.Save && serverCaps.Save,
 		}
-		if effective.Netplay || effective.Online || effective.Rank || effective.Save {
+		if effective.Netplay {
 			effectiveMode = manifest.Mode
 		}
 	}
