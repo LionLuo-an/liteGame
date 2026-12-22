@@ -76,6 +76,29 @@
         "stepTitle": "应用配置",
         "items": [
             {
+                "type": "tips",
+                "helpText": "默认允许 IPv4 公网访问，关闭 IPv6 公网访问。反向代理或内网穿透需另行限制访问。"
+            },
+            {
+                "type": "switch",
+                "field": "wizard_ipv4_enabled",
+                "label": "允许 IPv4 公网访问",
+                "initValue": "true"
+            },
+            {
+                "type": "tips",
+                "helpText": "<span style=\"color:#dc2626\">🔴 警告：开启后存在服务暴露的安全风险，请谨慎开启。</span>"
+            },
+            {
+                "type": "switch",
+                "field": "wizard_ipv6_enabled",
+                "label": "允许 IPv6 公网访问"
+            },
+            {
+                "type": "tips",
+                "helpText": "<span style=\"color:#dc2626\">🔴 警告：开启后存在服务暴露的安全风险，请谨慎开启。</span>"
+            },
+            {
                 "type": "text",
                 "field": "wizard_data_subdir",
                 "label": "数据存储子目录",

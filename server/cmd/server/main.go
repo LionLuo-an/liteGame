@@ -3,6 +3,8 @@ package main
 import (
 	"log"
 	"mime"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +13,7 @@ import (
 	"lite-game-go/internal/api"
 	"lite-game-go/internal/config"
 	"lite-game-go/internal/database"
+	"lite-game-go/internal/models"
 
 	"github.com/gin-gonic/gin"
 )
@@ -83,6 +86,11 @@ func main() {
 
 	// Init DB
 	database.Init()
+	for _, key := range []string{"ipv4", "ipv6"} {
+		if err := applyInstallAccess(key); err != nil {
+			log.Fatalf("Cannot apply installation %s setting: %v", key, err)
+		}
+	}
 
 	// Init Router
 	r := gin.New()
@@ -94,7 +102,52 @@ func main() {
 	if len(config.AppConfig.Port) > 0 && config.AppConfig.Port[0] == ':' {
 		addr = config.AppConfig.Port
 	}
-	
-	log.Printf("Starting server on %s", addr)
-	r.Run(addr)
+
+	ipv4, err := net.Listen("tcp4", addr)
+	if err != nil {
+		log.Fatal(err)
+	}
+	handler := accessHandler(r, publicEnabled("ipv4"), publicEnabled("ipv6"))
+	if ipv6, err := net.Listen("tcp6", addr); err != nil {
+		log.Printf("IPv6 unavailable: %v", err)
+	} else {
+		log.Printf("Listening on %s", ipv6.Addr())
+		go func() {
+			log.Printf("IPv6 listener stopped: %v", http.Serve(ipv6, handler))
+		}()
+	}
+	log.Printf("Listening on %s", ipv4.Addr())
+	log.Fatal(http.Serve(ipv4, handler))
+}
+
+func applyInstallAccess(key string) error {
+	dir := os.Getenv("TRIM_PKGVAR")
+	if dir == "" {
+		return nil
+	}
+	path := filepath.Join(dir, ".install_"+key)
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	value := "false"
+	if strings.TrimSpace(string(data)) == "true" {
+		value = "true"
+	}
+	if err := database.DB.Save(&models.Setting{Key: key + "_enabled", Value: value}).Error; err != nil {
+		return err
+	}
+	return os.Remove(path)
+}
+
+func publicEnabled(key string) bool {
+	var setting models.Setting
+	if err := database.DB.Where("key = ?", key+"_enabled").Find(&setting).Error; err != nil {
+		log.Printf("Public %s disabled: cannot read setting: %v", key, err)
+		return false
+	}
+	return setting.Value == "true"
 }

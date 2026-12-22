@@ -19,7 +19,17 @@ echo "已保存端口配置到: $PORT_CONF"
 touch "${TRIM_PKGVAR}/.apply_credentials"
 echo "已创建凭据更新标记。"
 
-# 处理数据库初始化（如果有的话）
+# 仅安装时传递一次，后续由管理员在系统设置中修改
+case "${wizard_ipv4_enabled:-true}" in
+    true|1|on) ipv4_enabled=true ;;
+    *) ipv4_enabled=false ;;
+esac
+printf '%s\n' "$ipv4_enabled" > "${TRIM_PKGVAR}/.install_ipv4" || exit 1
+case "${wizard_ipv6_enabled:-false}" in
+    true|1|on) ipv6_enabled=true ;;
+    *) ipv6_enabled=false ;;
+esac
+printf '%s\n' "$ipv6_enabled" > "${TRIM_PKGVAR}/.install_ipv6" || exit 1
 echo "=== 安装回调完成 ==="
 
 exit 0

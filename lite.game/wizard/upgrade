@@ -1,0 +1,47 @@
+[
+    {
+        "stepTitle": "确认升级后的网络访问",
+        "items": [
+            {
+                "type": "tips",
+                "helpText": "<span style='color:#dc2626'>🔴 默认允许 IPv4 公网访问，关闭 IPv6 公网访问。若通过 IPv6 远程升级，请选择「允许」，避免升级后无法连接。</span>"
+            },
+            {
+                "type": "tips",
+                "helpText": "直接按默认选项升级会覆盖原设置。如需沿用已保存的配置，请选择「保留原设置」。升级后可在「我的 → 系统设置」中修改。"
+            },
+            {
+                "type": "radio",
+                "field": "wizard_upgrade_ipv4",
+                "initValue": "allow",
+                "label": "IPv4 公网访问",
+                "options": [
+                    { "label": "保留原设置", "value": "keep" },
+                    { "label": "允许", "value": "allow" },
+                    { "label": "关闭", "value": "deny" }
+                ],
+                "rules": [{ "required": true, "message": "请确认 IPv4 公网访问设置" }]
+            },
+            {
+                "type": "tips",
+                "helpText": "<span style='color:#dc2626'>🔴 警告：开启 IPv4 公网访问后存在服务暴露的安全风险，请谨慎开启。</span>"
+            },
+            {
+                "type": "radio",
+                "field": "wizard_upgrade_ipv6",
+                "initValue": "deny",
+                "label": "IPv6 公网访问",
+                "options": [
+                    { "label": "保留原设置", "value": "keep" },
+                    { "label": "允许", "value": "allow" },
+                    { "label": "关闭", "value": "deny" }
+                ],
+                "rules": [{ "required": true, "message": "请确认 IPv6 公网访问设置" }]
+            },
+            {
+                "type": "tips",
+                "helpText": "<span style='color:#dc2626'>🔴 警告：开启 IPv6 公网访问后存在服务暴露的安全风险，请谨慎开启。</span>"
+            }
+        ]
+    }
+]

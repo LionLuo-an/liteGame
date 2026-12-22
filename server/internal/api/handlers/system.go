@@ -29,9 +29,14 @@ func GetPublicSettings(c *gin.Context) {
 // GetSettings 获取后台所有设置（供管理员面板使用）
 func GetSettings(c *gin.Context) {
 	var settings []models.Setting
-	database.DB.Find(&settings)
+	if err := database.DB.Find(&settings).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load settings"})
+		return
+	}
 
 	res := gin.H{
+		"ipv4_enabled":                 "false",
+		"ipv6_enabled":                 "false",
 		"allow_registration":           "true",
 		"default_category_permissions": "[]",
 	}
@@ -55,6 +60,10 @@ func UpdateSetting(c *gin.Context) {
 		return
 	}
 
+	if (req.Key == "ipv6_enabled" || req.Key == "ipv4_enabled") && req.Value != "true" && req.Value != "false" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid public access setting"})
+		return
+	}
 	setting := models.Setting{
 		Key:   req.Key,
 		Value: req.Value,

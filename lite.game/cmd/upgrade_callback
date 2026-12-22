@@ -1,4 +1,17 @@
 #!/bin/bash
-# upgrade_callback: 升级后回调 (默认无操作)
+# Reuse the one-time settings consumed on server startup.
+save_access_choice() {
+    local value
+    case "$2" in
+        allow) value=true ;;
+        deny) value=false ;;
+        keep|"") return 0 ;;
+        *) return 1 ;;
+    esac
+    printf '%s\n' "$value" > "${TRIM_PKGVAR:?}/.install_$1"
+}
+
+save_access_choice ipv4 "${wizard_upgrade_ipv4:-keep}" || exit 1
+save_access_choice ipv6 "${wizard_upgrade_ipv6:-keep}" || exit 1
 
 exit 0

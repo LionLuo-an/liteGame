@@ -18,15 +18,26 @@ const SettingsManager = ({ isDark, fetchWithAuth }) => {
   });
 
   const [regEnabled, setRegEnabled] = useState(false);
+  const [accessEnabled, setAccessEnabled] = useState(null);
+  const [savingAccess, setSavingAccess] = useState(false);
 
   // 危险操作弹窗状态管理
   const [dangerModal, setDangerModal] = useState({ isOpen: false, type: null }); // type: 'chat' | 'rank'
 
   useEffect(() => {
     if (isAdmin) {
-      fetchWithAuth(`/api/public/settings?_t=${Date.now()}`).then(res => res.ok ? res.json() : {}).then(data => {
+      let active = true;
+      fetchWithAuth(`/api/admin/settings?_t=${Date.now()}`).then(res => {
+        if (!res.ok) throw new Error();
+        return res.json();
+      }).then(data => {
+        if (!active) return;
         setRegEnabled(data.allow_registration === 'true');
-      }).catch(() => { });
+        setAccessEnabled({ IPv4: data.ipv4_enabled === 'true', IPv6: data.ipv6_enabled === 'true' });
+      }).catch(() => {
+        if (active) showToast.error('无法读取全局设置，请重新进入系统设置');
+      });
+      return () => { active = false; };
     }
   }, [fetchWithAuth, isAdmin]);
 
@@ -44,6 +55,24 @@ const SettingsManager = ({ isDark, fetchWithAuth }) => {
     localStorage.setItem('litegame_emulator_turbo', String(nv));
     window.dispatchEvent(new Event('emulator-turbo-change'));
     showToast.success(`模拟器按键连击已${nv ? '开启' : '关闭'}`);
+  };
+
+  const toggleAccess = async (protocol) => {
+    if (!isAdmin || accessEnabled === null || savingAccess) return;
+    setSavingAccess(true);
+    try {
+      const res = await fetchWithAuth('/api/admin/settings', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: protocol.toLowerCase() + '_enabled', value: String(!accessEnabled[protocol]) })
+      });
+      if (!res.ok) throw new Error();
+      setAccessEnabled({ ...accessEnabled, [protocol]: !accessEnabled[protocol] });
+      showToast.success('设置已保存，重启服务端后生效');
+    } catch {
+      showToast.error('公网访问设置保存失败，请重试');
+    } finally {
+      setSavingAccess(false);
+    }
   };
 
   const toggleReg = async () => {
@@ -112,6 +141,27 @@ const SettingsManager = ({ isDark, fetchWithAuth }) => {
               <div><div className="font-bold text-sm">开放注册</div><div className="text-[10px] text-gray-500 font-medium">允许访客创建新账号</div></div>
               <button onClick={toggleReg} className={`w-12 h-6 rounded-full transition-all relative shrink-0 ${regEnabled ? 'bg-green-500' : 'bg-gray-300 dark:bg-gray-700'}`}><div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all shadow-sm ${regEnabled ? 'left-7' : 'left-1'}`} /></button>
             </div>
+            <h4 className="mt-5 font-bold text-sm">网络访问</h4>
+            <p className="mt-2 text-xs leading-5 text-gray-500 dark:text-gray-400">
+              两项均关闭时仅允许局域网访问。修改后重启服务端生效。使用反向代理或内网穿透时，请同时在入口限制访问。
+            </p>
+            {['IPv4', 'IPv6'].map(protocol => {
+              const enabled = !!accessEnabled?.[protocol];
+              return (
+                <div key={protocol} className={`mt-3 p-4 rounded-[12px] border border-black/5 dark:border-white/5 ${isDark ? 'bg-white/5' : 'bg-white'}`}>
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-sm">允许 {protocol} 公网访问</span>
+                    <button role="switch" aria-label={`允许 ${protocol} 公网访问`} aria-checked={enabled}
+                      aria-describedby={`${protocol}-warning`} disabled={accessEnabled === null || savingAccess}
+                      onClick={() => toggleAccess(protocol)}
+                      className={`w-12 h-6 rounded-full transition-all relative shrink-0 disabled:opacity-50 ${enabled ? 'bg-green-500' : 'bg-gray-300 dark:bg-gray-700'}`}>
+                      <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all shadow-sm ${enabled ? 'left-7' : 'left-1'}`} />
+                    </button>
+                  </div>
+                  <p id={`${protocol}-warning`} className="mt-2 text-xs text-red-600 dark:text-red-400">警告：开启后存在服务暴露的安全风险，请谨慎开启。</p>
+                </div>
+              );
+            })}
           </section>
 
           <section className="mt-6">

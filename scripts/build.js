@@ -59,7 +59,8 @@ try {
         const possiblePaths = ['cmd/server/main.go', 'cmd/main.go', 'main.go'];
         for (const p of possiblePaths) {
             if (fs.existsSync(path.join(serverSrcDir, p))) {
-                buildTarget = `./${p}`;
+                // 编译整个入口包，包含 access.go 等同目录源文件。
+                buildTarget = `./${path.posix.dirname(p)}`;
                 break;
             }
         }
