@@ -61,7 +61,7 @@ func Init() {
 		&models.UserSaveBackup{},
 		&models.UserCloudGameSave{},
 		&models.SubGameStat{},
-		&models.GameChangeState{},
+		&models.GameArchive{}, &models.GameChangeState{},
 		&models.GameOutcome{}, &models.GameScore{},
 		&models.GameSave{},
 	)
@@ -69,6 +69,12 @@ func Init() {
 		log.Printf("AutoMigrate warning: %v", err)
 	}
 
+	// Ignore delayed client sync and legacy backup restores for permanently purged IDs.
+	if err := DB.Exec(`CREATE TRIGGER IF NOT EXISTS prevent_purged_cloud_save BEFORE INSERT ON user_cloud_game_saves
+ WHEN EXISTS (SELECT 1 FROM game_archives WHERE game_id=NEW.game_id AND purged=1)
+ BEGIN SELECT RAISE(IGNORE); END`).Error; err != nil {
+		log.Printf("cloud save guard: %v", err)
+	}
 	// 一次性迁移：识别存量自动生成的文字封面（固定 800x450）并打标记
 	migrateCoverIsAuto()
 

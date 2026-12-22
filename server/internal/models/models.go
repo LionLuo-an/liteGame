@@ -254,3 +254,11 @@ type GameOutcome struct {
 	Outcome   string    `json:"outcome"`
 	CreatedAt time.Time `json:"createdAt"`
 }
+
+// GameArchive reserves a removed game ID. Purged IDs retain no player data.
+type GameArchive struct {
+	GameID   uint   `gorm:"primaryKey;autoIncrement:false" json:"id"`
+	Name     string `json:"name"`
+	GameType string `json:"gameType"`
+	Purged   bool   `json:"purged"`
+}

@@ -29,6 +29,16 @@ func TestInitCreatesGameTablesAndIndex(t *testing.T) {
 	if DB == nil {
 		t.Fatal("DB not initialized")
 	}
+	if err := DB.Create(&models.GameArchive{GameID: 97, Purged: true}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := DB.Create(&models.UserCloudGameSave{UserID: 1, GameID: 97, DataJSON: "{}"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	var count int64
+	if err := DB.Model(&models.UserCloudGameSave{}).Where("game_id=97").Count(&count).Error; err != nil || count != 0 {
+		t.Fatal("purged game accepted a late save", err)
+	}
 	for _, table := range models.SocialTables() {
 		if !DB.Migrator().HasTable(table) {
 			t.Fatalf("missing social table %T", table)

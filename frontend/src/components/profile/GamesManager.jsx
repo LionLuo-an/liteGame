@@ -386,6 +386,12 @@ const GamesManager = ({ isDark, fetchWithAuth, onBack }) => {
   // 基础表单弹窗
   const [showAddModal, setShowAddModal] = useState(false);
   const [showPathPicker, setShowPathPicker] = useState(false);
+  const [purgePlayers, setPurgePlayers] = useState(false);
+  const [dataRows, setDataRows] = useState(null);
+  const packagePicker = useRef(null);
+  const packageTarget = useRef(null);
+  const [dataAction, setDataAction] = useState(null);
+  const [busy, setBusy] = useState(false);
   const [deleteModal, setDeleteModal] = useState({ isOpen: false, id: null });
   const [formData, setFormData] = useState({ name: '', mount_path: '', category_id: '', cover_path: '', cover_is_auto: 0, sort_order: 0, tag: 'default', is_landscape: 1, is_hidden: 0, game_type: 'H5' });
   const [isEditing, setIsEditing] = useState(false);
@@ -656,29 +662,53 @@ const GamesManager = ({ isDark, fetchWithAuth, onBack }) => {
     }
   };
 
-  const confirmBatchDelete = async () => {
-    showToast.info("正在批量删除...");
+  const scanData = async () => {
     try {
-      await Promise.all(selectedIds.map(id => fetchWithAuth(`/api/games/${id}`, { method: 'DELETE' })));
-      showToast.success("批量删除成功");
-      setBatchDeleteModal(false);
-      setSelectionMode(false);
-      setSelectedIds([]);
-      invalidateGamesCache();
-      fetchData();
-    } catch (e) {
-      showToast.error("批量删除失败");
-    }
+      const res = await fetchWithAuth('/api/game-data');
+      if (!res.ok) throw new Error();
+      setDataRows(Object.values((await res.json()).games));
+    } catch { showToast.error('扫描玩家数据失败'); }
   };
 
-  const confirmDelete = async () => {
-    const res = await fetchWithAuth(`/api/games/${deleteModal.id}`, { method: 'DELETE' });
-    if (res.ok) {
-      showToast.success("游戏已删除");
-      setDeleteModal({ isOpen: false, id: null });
+  const deleteGames = async ids => {
+    if (busy) return;
+    setBusy(true);
+    let failed = 0;
+    for (const id of ids) {
+      try {
+        const res = await fetchWithAuth(`/api/games/${id}?purge=${purgePlayers}`, { method: 'DELETE' });
+        if (!res.ok) failed++;
+      } catch { failed++; }
+    }
+    if (failed) showToast.error(`${failed} 个游戏删除失败`);
+    else showToast.success(purgePlayers ? '已删除游戏及玩家数据' : '游戏已移除，玩家数据已保留');
+    setBusy(false);
+    setDeleteModal({ isOpen: false });
+    setBatchDeleteModal(false);
+    setSelectionMode(false);
+    setSelectedIds([]);
+    invalidateGamesCache();
+    fetchData();
+  };
+
+  const submitDataAction = async () => {
+    const { kind, id, file, total } = dataAction;
+    const cleaning = kind === 'purge';
+    const body = new FormData();
+    if (file) body.append('file', file);
+    setBusy(true);
+    try {
+      const res = await fetchWithAuth(cleaning ? `/api/game-data/${id}/purge` : `/api/games/${id}/package?restore=${kind === 'restore'}`, {
+        method: 'POST', body: cleaning ? JSON.stringify({ confirm: id, total }) : body
+      });
+      if (!res.ok) throw new Error((await res.json()).error);
+      showToast.success(cleaning ? '已清理玩家数据' : '安装成功，游戏 ID 和玩家数据已保留');
+      setDataAction(null);
       invalidateGamesCache();
       fetchData();
-    }
+      if (dataRows) await scanData();
+    } catch (e) { showToast.error(e.message || '操作失败'); }
+    finally { setBusy(false); }
   };
 
   const normalizeGameType = (type) => {
@@ -790,7 +820,7 @@ const GamesManager = ({ isDark, fetchWithAuth, onBack }) => {
       finalFormData.cover_is_auto = 1;
     }
 
-    const res = await fetchWithAuth(isEditing ? `/api/games/${editId}` : '/api/games', {
+    const res = await fetchWithAuth(isEditing ? `/api/games/${editId}` : formData.restoreId ? `/api/games?restoreId=${formData.restoreId}` : '/api/games', {
       method: isEditing ? 'PUT' : 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...finalFormData, category_id: parseInt(finalFormData.category_id) || 0 })
@@ -1552,12 +1582,12 @@ const GamesManager = ({ isDark, fetchWithAuth, onBack }) => {
               <div className="flex items-center gap-2">
                 <button onClick={handleBatchExport} className="text-emerald-600 dark:text-emerald-400 font-bold text-xs bg-emerald-500/10 px-3 py-1.5 rounded-full active:scale-95 flex items-center gap-1"><Download size={12} />导出</button>
                 <button onClick={() => setBatchEditModal({ isOpen: true, categoryId: '', source: '' })} className="text-blue-500 font-bold text-xs bg-blue-500/10 px-3 py-1.5 rounded-full active:scale-95">编辑</button>
-                <button onClick={() => setBatchDeleteModal(true)} className="text-red-500 font-bold text-xs bg-red-500/10 px-3 py-1.5 rounded-full active:scale-95">删除</button>
+                <button onClick={() => { setPurgePlayers(false); setBatchDeleteModal(true); }} className="text-red-500 font-bold text-xs bg-red-500/10 px-3 py-1.5 rounded-full active:scale-95">删除</button>
               </div>
             </>
           ) : (
             <>
-              <h3 className="text-sm font-black text-gray-400 uppercase tracking-widest pl-1">在线游戏库</h3>
+              <button onClick={scanData} className="text-xs font-bold rounded-full bg-blue-500/10 text-blue-500 px-3 py-1.5">玩家数据</button>
               <div className="flex items-center gap-2">
                 <button
                   onClick={openImportModal}
@@ -1646,6 +1676,7 @@ const GamesManager = ({ isDark, fetchWithAuth, onBack }) => {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className="font-bold text-sm truncate">{game.name}</span>
+                  {game.netplay_enabled && <span className="shrink-0 rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">可联机</span>}
                   {renderExportBadge(game.id)}
                   {game.is_hidden === 1 && !isDeprecated && <EyeOff size={12} className="text-gray-400 shrink-0" />}
                 </div>
@@ -1670,7 +1701,7 @@ const GamesManager = ({ isDark, fetchWithAuth, onBack }) => {
               <div className="flex items-center gap-1 relative z-10">
                 {isDeprecated ? (
                   <button 
-                    onClick={(e) => { e.stopPropagation(); setDeleteModal({ isOpen: true, id: game.id }); }} 
+                    onClick={(e) => { e.stopPropagation(); setPurgePlayers(false); setDeleteModal({ isOpen: true, id: game.id, name: game.name }); }}
                     className="px-3 py-1.5 text-xs font-bold text-red-500 bg-red-500/10 hover:bg-red-500 hover:text-white rounded-xl transition-all active:scale-95 flex items-center gap-1"
                     title="彻底删除此废弃游戏"
                   >
@@ -1678,6 +1709,16 @@ const GamesManager = ({ isDark, fetchWithAuth, onBack }) => {
                   </button>
                 ) : (
                   <>
+                    {(game.netplay_enabled || normalizeGameType(game.game_type) === 'H5') && (
+                      <button type="button" title="导入新版 ZIP，保留游戏 ID 和玩家数据"
+                        className="rounded-full bg-blue-500/10 px-2.5 py-1.5 text-blue-500 text-xs font-bold shrink-0"
+                        onClick={e => {
+                          e.stopPropagation();
+                          packageTarget.current = { kind: 'update', id: game.id, name: game.name };
+                          packagePicker.current.value = '';
+                          packagePicker.current.click();
+                        }}>更新</button>
+                    )}
                     {!['H5', 'H5_WEB'].includes(normalizeGameType(game.game_type)) && (
                       <button
                         onClick={(e) => { e.stopPropagation(); openRomImportModal(game); }}
@@ -1698,7 +1739,7 @@ const GamesManager = ({ isDark, fetchWithAuth, onBack }) => {
                       )}
                     </button>
                     <button onClick={(e) => { e.stopPropagation(); openEditModal(game); }} className="p-2 text-gray-400 hover:text-blue-500"><Edit size={18} /></button>
-                    <button onClick={(e) => { e.stopPropagation(); setDeleteModal({ isOpen: true, id: game.id }); }} className="p-2 text-red-500/50 hover:text-red-500"><Trash2 size={18} /></button>
+                    <button onClick={(e) => { e.stopPropagation(); setPurgePlayers(false); setDeleteModal({ isOpen: true, id: game.id, name: game.name }); }} className="p-2 text-red-500/50 hover:text-red-500"><Trash2 size={18} /></button>
                   </>
                 )}
               </div>
@@ -1717,13 +1758,58 @@ const GamesManager = ({ isDark, fetchWithAuth, onBack }) => {
         )}
       </div>
 
+      <input hidden type="file" accept=".zip,application/zip" ref={packagePicker}
+        onChange={e => {
+          const file = e.target.files?.[0];
+          if (file && packageTarget.current) setDataAction({ ...packageTarget.current, file });
+        }} />
       {/* 所有的模态弹窗 */}
-      <CustomModal isOpen={deleteModal.isOpen} title="下架游戏" onClose={() => setDeleteModal({ isOpen: false })} onConfirm={confirmDelete} confirmText="确认删除" confirmColor="bg-red-500">
-        <p className="text-sm font-bold text-red-500">危险操作：这将会从数据库中移除该游戏，确定继续吗？</p>
+      <CustomModal isOpen={deleteModal.isOpen || batchDeleteModal}
+        title={batchDeleteModal ? `删除选中的 ${selectedIds.length} 个游戏` : `删除「${deleteModal.name}」`}
+        onClose={() => { if (!busy) { setDeleteModal({ isOpen: false }); setBatchDeleteModal(false); } }}
+        onConfirm={() => deleteGames(batchDeleteModal ? selectedIds : [deleteModal.id])}
+        confirmDisabled={busy} confirmText={busy ? '处理中…' : purgePlayers ? '彻底删除' : '保留数据并删除'} confirmColor="bg-red-500">
+        <p className="text-sm">将结束在线对局并移除托管的游戏文件。外部挂载目录不会被删除。更新版本请使用“更新”。</p>
+        <label className="flex gap-2 my-4 font-bold text-sm"><input type="checkbox" checked={purgePlayers} disabled={busy} onChange={e => setPurgePlayers(e.target.checked)} />同时清除所有玩家数据</label>
+        <p className={purgePlayers ? 'text-red-500 text-xs' : 'text-gray-500 text-xs'}>
+          {purgePlayers ? '云存档、好友、排名、互动和战绩等将永久删除。独立备份不受影响。' : '可在“玩家数据”中按原 ID 恢复。普通导入会创建新 ID。'}
+        </p>
       </CustomModal>
 
-      <CustomModal isOpen={batchDeleteModal} title="批量删除游戏" onClose={() => setBatchDeleteModal(false)} onConfirm={confirmBatchDelete} confirmText="确认删除" confirmColor="bg-red-500">
-        <p className="text-sm font-bold text-red-500">危险操作：这将会彻底删除所选的 {selectedIds.length} 个游戏，确定继续吗？</p>
+      <CustomModal isOpen={!!dataRows && !dataAction} title="已移除游戏的玩家数据" maxWidth="max-w-lg"
+        onClose={() => setDataRows(null)} onConfirm={scanData} confirmText="重新扫描">
+        <p className="text-xs text-gray-500 mb-4">保留数据与历史残留分开标注。恢复前请核对游戏身份，避免其他游戏读取原有存档。</p>
+        {dataRows?.length === 0 && <p className="text-sm">没有发现待处理数据。</p>}
+        {dataRows?.map(row => <div key={row.id} className="border-t border-gray-400/20 py-3">
+          <p className="font-bold text-sm">{row.name || '历史残留'} · ID {row.id} · {row.total} 条{row.name && ' · 已保留'}</p>
+          <div className="text-xs text-gray-500 my-2">{Object.entries(row.counts).map(([key,n]) =>
+            <span className="inline-block mr-3" key={key}>{{scores:'排行榜',saves:'游戏存档',cloud:'用户云存档',legacy:'旧存档键',results:'战绩',profiles:'公开资料',friends:'好友',interactions:'互动',daily:'每日记录',broadcasts:'广播',romStats:'ROM 统计'}[key]} {n}</span>)}</div>
+          <div className="flex gap-4 text-xs font-bold">
+            {row.name && normalizeGameType(row.gameType)==='H5' && <button className="text-blue-500" onClick={() => setDataAction({...row,kind:'restore'})}>上传原游戏恢复</button>}
+            {row.name && <button className="text-blue-500" onClick={() => {
+              setDataRows(null);
+              openAddModal();
+              setFormData(prev => ({...prev,name:row.name,game_type:row.gameType || 'H5',restoreId:row.id}));
+            }}>重新挂载</button>}
+            <button className="text-red-500" onClick={() => setDataAction({...row,kind:'purge'})}>清理数据</button>
+          </div>
+        </div>)}
+      </CustomModal>
+
+      <CustomModal isOpen={!!dataAction} title={{update:'更新 H5 游戏包',restore:'恢复原游戏',purge:'永久清除数据'}[dataAction?.kind]}
+        onClose={() => !busy && setDataAction(null)} onConfirm={submitDataAction}
+        confirmDisabled={busy || (dataAction?.kind !== 'purge' && !dataAction?.file)}
+        confirmColor={dataAction?.kind === 'purge' ? 'bg-red-500' : 'bg-blue-600'}
+        confirmText={busy ? '处理中…' : dataAction?.kind === 'purge' ? '永久清除' : dataAction?.kind === 'update' ? '确认更新' : '确认安装'}>
+        <p className="font-bold text-sm">{dataAction?.name || '历史残留'} · ID {dataAction?.id}</p>
+        {dataAction?.kind === 'purge' ? <p className="text-red-500 text-sm mt-3">将删除全部 {dataAction.total} 条关联记录并取消保留。此操作无法撤销。</p> :
+        dataAction?.kind === 'update' ? <>
+          <p className="mt-3 break-all rounded-xl bg-blue-500/10 p-3 text-sm font-bold">{dataAction.file.name}</p>
+          <p className="mt-3 text-sm">请确认这是同一游戏的新版导入包。验证并解压成功后，将结束当前对局、切换到新版本并清理旧版托管文件。</p>
+          <p className="mt-2 text-xs text-gray-500">保留原 ID、分类、存档和玩家数据。外部挂载改为平台托管，外部文件不删除。</p>
+        </> :
+        <><p className="my-3 text-sm">请选择同一游戏的 ZIP 包。安装后沿用原 ID 和玩家数据，结束当前联机。外部挂载将切换为平台托管，外部文件不变。</p>
+        <input type="file" accept=".zip" disabled={busy} className="text-sm w-full" onChange={e => setDataAction({...dataAction,file:e.target.files[0]})} /></>}
       </CustomModal>
 
       <CustomModal isOpen={batchEditModal.isOpen} title="批量修改分类" onClose={() => setBatchEditModal({ isOpen: false, categoryId: '' })} onConfirm={confirmBatchEdit}>
@@ -2204,7 +2290,7 @@ const GamesManager = ({ isDark, fetchWithAuth, onBack }) => {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="p-5 border-b border-black/5 dark:border-white/5 flex justify-between items-center sticky top-0 bg-inherit z-10 rounded-t-[16px]">
-              <h3 className="font-black text-lg">{isEditing ? '编辑配置' : '新增配置'}</h3>
+              <h3 className="font-black text-lg">{isEditing ? '编辑配置' : formData.restoreId ? `恢复游戏 ID ${formData.restoreId}` : '新增配置'}</h3>
               <button onClick={() => setShowAddModal(false)} className="text-gray-400"><X size={24} /></button>
             </div>
             <form onSubmit={handleSubmit} className="p-5 space-y-4">
@@ -2241,7 +2327,7 @@ const GamesManager = ({ isDark, fetchWithAuth, onBack }) => {
                   return (
                     <CustomSelect
                       isDark={isDark}
-                      disabled={isEditing && !isH5Family}
+                      disabled={!!formData.restoreId || (isEditing && !isH5Family)}
                       value={currentNormType}
                       onChange={val => setFormData({ ...formData, game_type: val })}
                       placeholder="选择游戏类型..."

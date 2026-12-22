@@ -809,6 +809,11 @@ CASE WHEN substr(cover_path,1,10)='data:image'
 THEN '/api/games/' || id || '/cover?v=' || CASE WHEN updated_at>0 THEN updated_at ELSE length(CAST(cover_path AS BLOB)) END
 ELSE cover_path END AS cover_path`
 
+func supportsGameNetplay(mountPath string) bool {
+	manifest := loadGameManifest(mountPath)
+	return manifest.Mode != "standalone" && manifest.Features != nil && manifest.Features.Netplay
+}
+
 func normalizeGameListData(games []models.Game) {
 	for i := range games {
 		if games[i].GameType == "" || strings.EqualFold(games[i].GameType, "web") || strings.EqualFold(games[i].GameType, "html5") {
@@ -822,8 +827,7 @@ func normalizeGameListData(games []models.Game) {
 			games[i].CoverPath = fmt.Sprintf("/api/games/%d/cover?v=%d", games[i].ID, coverVersion)
 		}
 		// 联机能力以游戏目录中的 litegame.json 为准，和通用能力接口保持一致。
-		manifest := loadGameManifest(games[i].MountPath)
-		games[i].NetplayEnabled = manifest.Mode != "standalone" && manifest.Features != nil && manifest.Features.Netplay
+		games[i].NetplayEnabled = supportsGameNetplay(games[i].MountPath)
 	}
 }
 
@@ -1106,8 +1110,38 @@ func CreateGame(c *gin.Context) {
 		req.GameType = "H5"
 	}
 
+	req.ID = 0
 	req.CreatedAt = time.Now().UnixMilli()
 
+	if value, restore := c.GetQuery("restoreId"); restore {
+		id, err := strconv.ParseUint(value, 10, 63)
+		if err != nil || id == 0 || req.MountPath == "" {
+			c.JSON(400, gin.H{"error": "请指定原游戏和挂载路径"})
+			return
+		}
+		lifecycle.Lock()
+		defer lifecycle.Unlock()
+		err = database.DB.Transaction(func(tx *gorm.DB) error {
+			var a models.GameArchive
+			if err := tx.Where("game_id=? AND purged=false", id).First(&a).Error; err != nil {
+				return err
+			}
+			if a.GameType != "" && !strings.EqualFold(a.GameType, req.GameType) {
+				return fmt.Errorf("game type mismatch")
+			}
+			req.ID = a.GameID
+			if err := tx.Create(&req).Error; err != nil {
+				return err
+			}
+			return tx.Delete(&a).Error
+		})
+		if err != nil {
+			c.JSON(409, gin.H{"error": "无法恢复，请检查游戏类型和保留记录"})
+			return
+		}
+		c.JSON(200, req)
+		return
+	}
 	if err := database.DB.Create(&req).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create game"})
 		return
@@ -1163,52 +1197,6 @@ func UpdateGame(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, game)
-}
-
-func DeleteGame(c *gin.Context) {
-	id := c.Param("id")
-
-	var game models.Game
-	if err := database.DB.First(&game, id).Error; err == nil {
-		tx := database.DB.Begin()
-		if tx.Error != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to start delete transaction"})
-			return
-		}
-
-		if err := tx.Where("game_id = ?", game.ID).Delete(&models.SubGameStat{}).Error; err != nil {
-			tx.Rollback()
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete game hot stats"})
-			return
-		}
-
-		if err := tx.Delete(&game).Error; err != nil {
-			tx.Rollback()
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete game"})
-			return
-		}
-
-		if err := tx.Commit().Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to commit game deletion"})
-			return
-		}
-
-		// 仅删除相对路径的游戏文件（由应用管理的）
-		// 绝对路径是用户自己挂载的 NAS 目录，删除游戏配置时不删除用户文件
-		if game.MountPath != "" && !filepath.IsAbs(game.MountPath) {
-			fullPath := resolveGamePath(game.MountPath)
-			_ = os.RemoveAll(fullPath)
-		}
-
-		c.JSON(http.StatusOK, gin.H{"message": "Game deleted"})
-		return
-	}
-
-	if err := database.DB.Delete(&models.Game{}, id).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete game"})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"message": "Game deleted"})
 }
 
 type GameConfig struct {

@@ -88,7 +88,7 @@ func SetupRouter(r *gin.Engine) {
 
 	// Protected routes
 	api := r.Group("/api")
-	api.Use(middleware.AuthMiddleware())
+	api.Use(middleware.AuthMiddleware(), handlers.GuardGameWrites)
 	{
 		api.GET("/netplay/rooms", handlers.ListNetplayRooms)
 		api.POST("/netplay/rooms/:id/verify", handlers.VerifyNetplayRoomPassword)
@@ -115,6 +115,9 @@ func SetupRouter(r *gin.Engine) {
 		api.POST("/games", middleware.AdminMiddleware(), handlers.CreateGame)
 		api.PUT("/games/:id", middleware.AdminMiddleware(), handlers.UpdateGame)
 		api.DELETE("/games/:id", middleware.AdminMiddleware(), handlers.DeleteGame)
+		api.GET("/game-data", middleware.AdminMiddleware(), handlers.ScanGameData)
+		api.POST("/game-data/:id/purge", middleware.AdminMiddleware(), handlers.PurgeGameData)
+		api.POST("/games/:id/package", middleware.AdminMiddleware(), handlers.ReplaceGamePackage)
 		api.POST("/games/import", middleware.AdminMiddleware(), handlers.ImportGame)
 		api.GET("/games/:id/export", middleware.AdminMiddleware(), handlers.ExportGame)
 		api.POST("/games/batch-export", middleware.AdminMiddleware(), handlers.BatchExportGames)

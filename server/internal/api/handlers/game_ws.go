@@ -1098,6 +1098,13 @@ func writeGameConn(client *gameConn) {
 // WsGame GET /ws/game?gameId=<id>&token=<jwt>
 // 强制认证；连接绑定 gameId；不触碰 /ws/netplay 与 /ws/chat。
 func WsGame(c *gin.Context) {
+	lifecycle.RLock()
+	registered := false
+	defer func() {
+		if !registered {
+			lifecycle.RUnlock()
+		}
+	}()
 	ensureGameHubCleanup()
 	gameHub.cleanupExpired()
 	gameID64, err := strconv.ParseUint(strings.TrimSpace(c.Query("gameId")), 10, 64)
@@ -1160,6 +1167,8 @@ func WsGame(c *gin.Context) {
 	go writeGameConn(client)
 	database.DB.Model(&models.GameProfile{}).Where("game_id=? AND user_id=?", gameID, userID).Update("last_seen", time.Now().UnixMilli())
 	gameHub.addConn(client)
+	registered = true
+	lifecycle.RUnlock()
 	defer func() {
 		gameHub.removeConn(client)
 		client.close()
@@ -1192,6 +1201,12 @@ func WsGame(c *gin.Context) {
 		if json.Unmarshal(raw, &msg) != nil {
 			continue
 		}
-		handleGameWSMessage(client, msg)
+		func() {
+			lifecycle.RLock()
+			defer lifecycle.RUnlock()
+			if !client.isDone() {
+				handleGameWSMessage(client, msg)
+			}
+		}()
 	}
 }
