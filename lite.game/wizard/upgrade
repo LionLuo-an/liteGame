@@ -24,13 +24,13 @@
             },
             {
                 "type": "tips",
-                "helpText": "<span style='color:#dc2626'>🔴 警告：开启 IPv4 公网访问后存在服务暴露的安全风险，请谨慎开启。</span>"
+                "helpText": "<span style='color:#dc2626'>🔴 警告：关闭后 IPv4 仅监听本机回环地址和启动时的局域网地址。开启后存在服务暴露到公网的安全风险，请谨慎开启。</span>"
             },
             {
                 "type": "radio",
                 "field": "wizard_upgrade_ipv6",
                 "initValue": "deny",
-                "label": "IPv6 公网访问",
+                "label": "IPv6 监听（含公网）",
                 "options": [
                     { "label": "保留原设置", "value": "keep" },
                     { "label": "允许", "value": "allow" },
@@ -40,7 +40,7 @@
             },
             {
                 "type": "tips",
-                "helpText": "<span style='color:#dc2626'>🔴 警告：开启 IPv6 公网访问后存在服务暴露的安全风险，请谨慎开启。</span>"
+                "helpText": "<span style='color:#dc2626'>🔴 警告：关闭后局域网也无法通过 IPv6 连接。开启后将监听所有 IPv6 地址，存在服务暴露到公网的安全风险，请谨慎开启。</span>"
             }
         ]
     }

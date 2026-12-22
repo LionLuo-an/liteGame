@@ -27,7 +27,7 @@ function prepare(stage, mode) {
     if (!['full', 'lite'].includes(mode)) throw new Error('未知打包模式: ' + mode);
     for (const file of [
         'manifest', 'ICON.PNG', 'ICON_256.PNG', 'config/privilege', 'config/resource',
-        'cmd/main', 'wizard/install', 'wizard/uninstall', 'app/server/server',
+        'cmd/main', 'wizard/install', 'wizard/upgrade', 'wizard/uninstall', 'app/server/server',
         'app/ui/config', 'app/ui/images/icon_64.png', 'app/ui/images/icon_256.png'
     ]) copy(nas, stage, file);
     for (const action of ['install', 'upgrade', 'config', 'uninstall']) {

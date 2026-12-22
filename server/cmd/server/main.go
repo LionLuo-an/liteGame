@@ -103,21 +103,64 @@ func main() {
 		addr = config.AppConfig.Port
 	}
 
-	ipv4, err := net.Listen("tcp4", addr)
+	public4, enable6 := publicEnabled("ipv4"), publicEnabled("ipv6")
+	listeners, err := listenTCP(addr, public4, enable6)
 	if err != nil {
 		log.Fatal(err)
 	}
-	handler := accessHandler(r, publicEnabled("ipv4"), publicEnabled("ipv6"))
-	if ipv6, err := net.Listen("tcp6", addr); err != nil {
-		log.Printf("IPv6 unavailable: %v", err)
-	} else {
-		log.Printf("Listening on %s", ipv6.Addr())
-		go func() {
-			log.Printf("IPv6 listener stopped: %v", http.Serve(ipv6, handler))
-		}()
+	handler := accessHandler(r, public4, enable6)
+	for _, ln := range listeners[1:] {
+		log.Printf("Listening on %s", ln.Addr())
+		go func(l net.Listener) {
+			log.Fatalf("Listener %s stopped: %v", l.Addr(), http.Serve(l, handler))
+		}(ln)
 	}
-	log.Printf("Listening on %s", ipv4.Addr())
-	log.Fatal(http.Serve(ipv4, handler))
+	log.Printf("Listening on %s", listeners[0].Addr())
+	log.Fatal(http.Serve(listeners[0], handler))
+}
+
+// Always bind loopback first in LAN mode. Never fall back to a wildcard.
+func listenTCP(addr string, public4, enable6 bool) ([]net.Listener, error) {
+	if !public4 {
+		addr = "127.0.0.1" + addr
+	}
+	first, err := net.Listen("tcp4", addr)
+	if err != nil {
+		return nil, err
+	}
+	listeners := []net.Listener{first}
+	port := first.Addr().(*net.TCPAddr).Port
+	bind := func(network string, ip net.IP) {
+		l, err := net.ListenTCP(network, &net.TCPAddr{IP: ip, Port: port})
+		if err != nil {
+			log.Printf("Cannot listen on %s: %v", ip, err)
+			return
+		}
+		listeners = append(listeners, l)
+	}
+	if !public4 {
+		addrs, err := net.InterfaceAddrs()
+		if err != nil {
+			log.Printf("Cannot enumerate LAN addresses: %v", err)
+		}
+		seen := map[string]bool{}
+		for _, a := range addrs {
+			subnet, ok := a.(*net.IPNet)
+			if !ok {
+				continue
+			}
+			ip := subnet.IP.To4()
+			if ip == nil || !(ip.IsPrivate() || ip.IsLinkLocalUnicast()) || seen[ip.String()] {
+				continue
+			}
+			seen[ip.String()] = true
+			bind("tcp4", ip)
+		}
+	}
+	if enable6 {
+		bind("tcp6", net.IPv6unspecified)
+	}
+	return listeners, nil
 }
 
 func applyInstallAccess(key string) error {

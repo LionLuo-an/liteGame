@@ -143,22 +143,25 @@ const SettingsManager = ({ isDark, fetchWithAuth }) => {
             </div>
             <h4 className="mt-5 font-bold text-sm">网络访问</h4>
             <p className="mt-2 text-xs leading-5 text-gray-500 dark:text-gray-400">
-              两项均关闭时仅允许局域网访问。修改后重启服务端生效。使用反向代理或内网穿透时，请同时在入口限制访问。
+              关闭 IPv4 公网访问后，IPv4 仅监听本机回环地址和启动时的局域网地址。IPv6 默认关闭，关闭后局域网也无法通过 IPv6 连接。修改设置或局域网地址变化后请重启服务端。反向代理或内网穿透需另行限制访问。
             </p>
             {['IPv4', 'IPv6'].map(protocol => {
+              const label = protocol === 'IPv6' ? '开启 IPv6 监听（含公网）' : '允许 IPv4 公网访问';
               const enabled = !!accessEnabled?.[protocol];
               return (
                 <div key={protocol} className={`mt-3 p-4 rounded-[12px] border border-black/5 dark:border-white/5 ${isDark ? 'bg-white/5' : 'bg-white'}`}>
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-sm">允许 {protocol} 公网访问</span>
-                    <button role="switch" aria-label={`允许 ${protocol} 公网访问`} aria-checked={enabled}
+                    <span className="font-bold text-sm">{label}</span>
+                    <button role="switch" aria-label={label} aria-checked={enabled}
                       aria-describedby={`${protocol}-warning`} disabled={accessEnabled === null || savingAccess}
                       onClick={() => toggleAccess(protocol)}
                       className={`w-12 h-6 rounded-full transition-all relative shrink-0 disabled:opacity-50 ${enabled ? 'bg-green-500' : 'bg-gray-300 dark:bg-gray-700'}`}>
                       <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all shadow-sm ${enabled ? 'left-7' : 'left-1'}`} />
                     </button>
                   </div>
-                  <p id={`${protocol}-warning`} className="mt-2 text-xs text-red-600 dark:text-red-400">警告：开启后存在服务暴露的安全风险，请谨慎开启。</p>
+                  <p id={`${protocol}-warning`} className="mt-2 text-xs text-red-600 dark:text-red-400">
+                    警告：{protocol === 'IPv6' && '开启后将监听所有 IPv6 地址，'}存在服务暴露到公网的安全风险，请谨慎开启。
+                  </p>
                 </div>
               );
             })}

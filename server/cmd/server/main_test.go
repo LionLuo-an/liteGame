@@ -4,17 +4,63 @@ import (
 	"lite-game-go/internal/api/handlers"
 	"lite-game-go/internal/database"
 	"lite-game-go/internal/models"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
+
+func TestTCPListeners(t *testing.T) {
+	for _, public4 := range []bool{false, true} {
+		for _, enable6 := range []bool{false, true} {
+			listeners, err := listenTCP(":0", public4, enable6)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, port, _ := net.SplitHostPort(listeners[0].Addr().String())
+			has6 := false
+			hosts := []string{"127.0.0.1", "::1"}
+			for _, ln := range listeners {
+				defer ln.Close()
+				ip := ln.Addr().(*net.TCPAddr).IP
+				t.Logf("public4=%t enable6=%t addr=%s", public4, enable6, ln.Addr())
+				if ip.To4() == nil {
+					has6 = true
+					continue
+				}
+				if ip.IsUnspecified() != public4 {
+					t.Fatal("unexpected IPv4 binding", ip)
+				}
+				if !public4 && !ip.IsLoopback() {
+					if !ip.IsPrivate() && !ip.IsLinkLocalUnicast() {
+						t.Fatal("unexpected public IP", ip)
+					}
+					hosts = append(hosts, ip.String())
+				}
+			}
+			if has6 != enable6 {
+				t.Fatal("wrong IPv6 binding")
+			}
+			for _, host := range hosts {
+				conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, port), time.Second)
+				if conn != nil {
+					conn.Close()
+				}
+				if (err == nil) != (host != "::1" || enable6) {
+					t.Fatalf("unexpected connection result for %s: %v", host, err)
+				}
+			}
+		}
+	}
+}
 
 func TestNetworkAccess(t *testing.T) {
 	for _, tc := range []struct {
