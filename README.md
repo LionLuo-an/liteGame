@@ -48,6 +48,47 @@ cd server && go build -o server ./cmd/server
 
 新增前端静态文件或更改模拟器加载方式后，请检查 `scripts/fpk.js` 中的发行清单。运行 `node --test scripts/fpk.test.js` 可对现有构建产物进行两种模式的未签名打包测试，需要 Windows 自带的 `tar.exe` 和 `lite.game/fnpack.exe`。
 
+### Android 客户端
+
+安卓端基于 Capacitor，原生工程位于 `frontend/android/`。前置条件：Node.js、Android Studio（JDK 17、Android SDK Platform 36；项目已强制 `JavaVersion.VERSION_17`，Gradle 8.14.3）。
+
+**1. 先同步版本号**
+
+在项目根目录运行：
+
+```bat
+update_android_version.bat
+```
+
+按提示输入新版本号（如 `1.1.1`），`versionCode` 直接回车用建议值即可。脚本会同步 `frontend/android/app/build.gradle`、`frontend/package.json`、`lite.game/manifest`，并保证 `versionCode` 只增不减。非交互调用：
+
+```bat
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\update_android_version.ps1 -NewVersion 1.1.1
+```
+
+> 若通过 `一键打包.bat` 打 NAS 包时已输入新版本号，它内部会调用同一脚本同步安卓版本，无需重复。**不要**用 `node scripts/sync-version.js` 升安卓版本：它会按版本号重算 `versionCode`，可能把已递增的值改小。
+
+**2. 同步前端资源到安卓工程**
+
+```bat
+sync-capacitor.bat
+```
+
+等价于 `cd frontend && npm run build && npx cap sync android`。改过图标时先运行 `一键生成图标.bat`，再执行同步。
+
+**3. 用 Android Studio 构建打包**
+
+```bat
+open-android.bat
+```
+
+等价于 `cd frontend && npx cap open android`；若未自动打开，手动用 Android Studio 打开 `frontend/android` 目录。
+
+- 调试 APK：`Build → Build Bundle(s) / APK(s) → Build APK(s)`，产物在 `frontend/android/app/build/outputs/apk/debug/`。
+- 正式签名包：`Build → Generate Signed Bundle / APK → APK`，创建或选择 keystore（**妥善保管 `.jks` 与密码，禁止入库**），选择 `release`，产物在 `frontend/android/app/release/`。
+
+命令行也可运行 `build-android.bat` 快速打调试包：自动构建前端、`npx cap sync android` 并调用 `gradlew.bat assembleDebug`，产物复制到 `dist-apk/litegame-debug.apk`（需本机已配好 JDK/SDK；**不会**同步版本号，须先执行第 1 步）。
+
 Docker 部署：
 
 ```bash

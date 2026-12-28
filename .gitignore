@@ -62,3 +62,6 @@ developer.key
 developer.crt
 .workbuddy/
 *.bak
+dist-apk/
+*.jks
+*.keystore
