@@ -2,7 +2,7 @@
 version=1.1.0
 display_name=轻游戏
 desc=支持多端存档同步的 H5 及全套复古模拟器平台（包含 Adobe Flash、PS1、GBA、NES/FC、SNES/SFC、街机 Arcade/MAME、世嘉土星/MD/32X/CD、3DO、PC Engine、NDS、N64、GB/GBC、万代 WS、SNK NGP、雅达利等）。<br>纯离线运行，旨在提供纯净、流畅的私人云端游戏体验。<br><br>平台只是框架，游戏需要自己添加，<a href="https://www.bilibili.com/video/BV1rFo3B3EWq/?share_source=copy_web&vd_source=9df64579f032a27f13cc433ebecc8a94">视频教程</a>。默认管理员账号：admin 默认管理员密码：admin123<br><br>更新新版本后记得强刷CTRL + F5 ， QQ交流群：912359611
-platform=x86
+platform=arm
 maintainer=落地长安
 distributor=落地长安
 desktop_uidir=ui
@@ -10,4 +10,4 @@ desktop_applaunchname=lite.game.Application
 source=thirdparty
 ctl_stop=true
 os_min_version = 1.1.8
-changelog=1.新增社区「大厅」双人联机对战功能（支持FC/SFC/MD/街机等主机游戏）<br>2.新增模拟器按键连击（Turbo）功能，支持按住动作键自动连发<br>3.修复H5游戏多游戏存档串档、index.htm入口兼容与PC竖屏最大化<br>4.全面加固后端安全（CORS严格校验、登录防爆破、路径穿越与整卷拦截、JWT校验强化）
+changelog=1.前端样式改版<br>2.新增模拟器按键连击（Turbo）功能，支持按住动作键自动连发<br>3.修复H5游戏多游戏存档串档、index.htm入口兼容与PC竖屏最大化<br>4.全面加固后端安全（CORS严格校验、登录防爆破、路径穿越与整卷拦截、JWT校验强化）

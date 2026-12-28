@@ -61,3 +61,4 @@ desktop.ini
 developer.key
 developer.crt
 .workbuddy/
+*.bak
