@@ -74,3 +74,7 @@ docker compose -f Docker/docker-compose.yml up -d
 本仓库只包含源码与配置。以下内容不提交：依赖（`node_modules`）、构建产物（`dist`、`android/app/build`、`server/public`）、数据库、JWT 密钥、可执行文件、`.fpk` 安装包、安卓本地 SDK 配置。
 
 前端离线模拟器核心位于 `frontend/public/emulator/`，属于必需运行资源，**已纳入版本控制**。
+
+## 许可
+
+本项目采用 [GPL-3.0](LICENSE)。随仓库分发的第三方组件（EmulatorJS、Ruffle 等）的许可与署名见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
